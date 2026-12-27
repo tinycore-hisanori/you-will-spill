@@ -26,7 +26,7 @@ Paste the key on the first screen. It is never written to the project. If you ti
 | `npm run lab` | The signal test bench used while designing the game (Japanese) |
 | `npm test` | Tests for the signal analysis |
 
-For a readable signal: light on your face from the front, your whole face in view, keep your head still. Breathe whenever you need to. Press **S** to show the live signals. The game opens in full screen: **F11** switches it, **Esc** leaves it.
+For a readable signal: light on your face from the front, face and upper chest in view, sit far enough back that the chest stays in view when you puff, keep your head still. Breathe whenever you need to. Press **S** to show the live signals. The game opens in full screen: **F11** switches it, **Esc** leaves it.
 
 ## How it uses SmartSpectra
 
@@ -39,13 +39,13 @@ For a readable signal: light on your face from the front, your whole face in vie
 
 You secretly "steal" one of five things. Ten times you fill your cheeks for about seven seconds, and in the middle of each quiet window one of the five things turns up in a joke. For each window the game compares the spacing of your heartbeats before and after the thing appeared, then compares the five things with each other. The one that stands apart is the accusation, whether the heart sped up or slowed down. This borrows from the concealed information test, played for laughs.
 
-At the end the game shows whether the milk worked on you: pulse confidence with your cheeks full against the rests. In the first test on the author it went from 26 to 46 on average over three held breaths (`npm run lab`).
+At the end the game shows whether the milk worked on you: pulse confidence with your cheeks full against the rests. In the first test on the author it went from 26 to 46 on average over three held breaths (`npm run lab`). In three saved games it was 99.6 to 99.6, 99.3 to 99.4 and 89 to 93: when the light is good, there is little left to filter.
 
-**Why the game does not measure your breathing.** An earlier version also asked the SDK for the breathing trace, which needs the chest in view. On the first real game, SmartSpectra reported "chest not visible" at 8 of 10 puffs, and after the fourth the pulse never came back. The breath is the noise here, so the game stopped listening to it: it asks only for the pulse and the expression, which need just a face. If the pulse still goes missing, the detective waits for it before the next joke, and a round with no pulse is marked × and never guessed at. The held-breath check the author learned as a graduate student (remove the baseline, rectify, envelope, peak) lives on in the test bench: `npm run lab`, `src/breathhold.js`. It is not a health check.
+**Why the game does not measure your breathing.** An earlier version also asked the SDK for the breathing trace, which needs the chest in view. On the first real game, SmartSpectra reported "chest not visible" at 8 of 10 puffs, and after the fourth the pulse never came back. The breath is the noise here, so the game stopped listening to it: it asks only for the pulse and the expression. In the games saved since then the pulse ran without a gap through all ten rounds. The upper chest should still be in view: whenever the SDK said it was missing after a round, the pulse stopped too. If the pulse goes missing during the game, the detective waits for it before the next joke, and a round with no pulse is marked × and never guessed at. The held-breath check the author learned as a graduate student (remove the baseline, rectify, envelope, peak) lives on in the test bench: `npm run lab`, `src/breathhold.js`. It is not a health check.
 
 **Your heart, before and after.** The evidence page draws the pulse waveform from the moment the accused thing appeared, twice: as SmartSpectra delivered it, and after an IIR high-pass filter at 0.7 Hz has taken out the slow wander (`src/filters.js`, run forwards and backwards so the beats do not shift).
 
-**The paradox:** a laugh shakes the signal, so windows with a laugh in them are thrown out. The best evidence comes from the worst jokes. Whoever obeys the rules and keeps a straight face gets caught; whoever laughs at everything commits the perfect crime. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so. Expect him to be wrong often: a few heartbeats per picture is very little evidence, and the game is built so that a wrong accusation is a good ending too.
+**The paradox:** a laugh shakes the signal, so windows with a laugh in them are thrown out. The best evidence comes from the worst jokes. Whoever obeys the rules and keeps a straight face gets caught; whoever laughs at everything commits the perfect crime. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so. In the author's five games on version 0.8.0 he was right once, which is what blind luck gives. Expect him to be wrong often: a few heartbeats per picture is very little evidence, and the game is built so that a wrong accusation is a good ending too.
 
 ## The jokes
 

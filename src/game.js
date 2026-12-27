@@ -167,7 +167,8 @@ function sheet(id) {
 // The heartbeat itself, for the accused thing: as the camera gave it, and after the slow wander is filtered out.
 function heartPicture() {
   const item = run.result.guess || run.truth, [g, W, H] = sheet('heart'), u = Math.max(12, H / 15);
-  const best = run.events.filter((e) => e.item === item).map((e) => { const a = e.t - PRE, b = e.t + POST, p = pulsePicture(S.pulse, a, b), c = A.slice(S.pulse, a, b).map((x) => x.c ?? 0); return p && { e, a, b, p, conf: c.length ? A.mean(c) : 0 }; }).filter(Boolean).sort((x, y) => y.conf - x.conf)[0];
+  const counted = (e) => +(run.result.rows.find((r) => r.t === e.t)?.ibi != null);   // show a round that was used in the accusation
+  const best = run.events.filter((e) => e.item === item).map((e) => { const a = e.t - PRE, b = e.t + POST, p = pulsePicture(S.pulse, a, b), c = A.slice(S.pulse, a, b).map((x) => x.c ?? 0); return p && { e, a, b, p, conf: c.length ? A.mean(c) : 0 }; }).filter(Boolean).sort((x, y) => counted(y.e) - counted(x.e) || y.conf - x.conf)[0];
   $('hearttitle').textContent = t.heart(t.items[item]);
   const word = (s, x, y) => { g.font = `700 ${u}px "Trebuchet MS","Yu Gothic UI",sans-serif`; g.lineWidth = u / 3; g.strokeStyle = '#fff'; g.strokeText(s, x, y); g.fillStyle = '#17130f'; g.fillText(s, x, y); };
   if (!best) { word(t.nothing, u, H / 2); return; }
