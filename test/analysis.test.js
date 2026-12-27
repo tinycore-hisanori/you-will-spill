@@ -24,6 +24,12 @@ test('regularity separates pulse from noise', () => {
   const n = pulse.map((p) => ({ t: p.t, v: rnd() }));
   assert.ok(A.regularity(pulse, 1, 11) > 0.8); assert.ok(A.regularity(n, 1, 11) < 0.5);
 });
+test('a flickering laugh counts as a smile, one stray spike does not', () => {
+  const s = []; for (let t = 0; t < 10; t += 1 / 30) s.push({ t, v: t > 5 && Math.sin(t * 6) > 0 ? 40 : 0.1 });
+  assert.ok(Math.abs(A.firstSmile(s, 0, 10) - 5.3) < 0.8);
+  assert.equal(A.firstSmile(s, 0, 5), null);
+  assert.equal(A.firstSmile([{ t: 1, v: 90 }, { t: 1.03, v: 0 }, { t: 3, v: 90 }], 0, 5), null);
+});
 test('missing data is refused, not invented', () => {
   const { pulse } = synth({ T: 20 });
   assert.deepEqual(A.beats(pulse.filter((p) => p.t < 8 || p.t > 11), 2, 18), []);

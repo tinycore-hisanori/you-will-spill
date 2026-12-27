@@ -112,4 +112,12 @@ function oddOneOut(pulse, breath, events, items) {
   return { rows, table, guess: ranked.length === items.length ? ranked[0].item : null,
     margin: ranked.length === items.length ? ranked[0].score - ranked[1].score : null };
 }
-module.exports = { mean, sd, median, slice, beats, intervals, regularity, breathTravel, oddOneOut };
+// The smile score flickers even during a steady laugh, so a smile is a short
+// burst: 3 samples at or above the line within 0.5 s. Returns its time or null.
+const SMILE_LINE = 8;
+function firstSmile(series, a, b) {
+  const hit = slice(series, a, b).filter((p) => p.v >= SMILE_LINE);
+  for (let i = 2; i < hit.length; i++) if (hit[i].t - hit[i - 2].t <= 0.5) return hit[i].t;
+  return null;
+}
+module.exports = { firstSmile, mean, sd, median, slice, beats, intervals, regularity, breathTravel, oddOneOut };

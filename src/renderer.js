@@ -151,11 +151,11 @@ async function testFace() {
   if (info.demo) sdk.smile = 0;
   show('集計中', '', true); await sleep(TAIL);
   const R = {};
-  for (const k in W) { const a = W[k][0] + 2, b = W[k][1], s = A.slice(S.smile, a, b).map((p) => p.v); R[k] = { smile: s.length ? A.median(s) : null, max: s.length ? Math.max(...s) : null, conf: avg(A.slice(S.pulse, a, b).map((p) => p.c)), reg: A.regularity(S.pulse, a, b) }; }
+  for (const k in W) { const a = W[k][0] + 2, b = W[k][1], s = A.slice(S.smile, a, b).map((p) => p.v); R[k] = { smile: s.length ? A.median(s) : null, max: s.length ? Math.max(...s) : null, at: (() => { const x = A.firstSmile(S.smile, W[k][0], b); return x == null ? null : x - W[k][0]; })(), conf: avg(A.slice(S.pulse, a, b).map((p) => p.c)), reg: A.regularity(S.pulse, a, b) }; }
   await save('face', from, { result: R });
-  const good = R.cheeks.max != null && R.smile.smile != null && R.smile.smile > R.cheeks.max + 10;
-  $('result').innerHTML = `<p class="verdict">${R.smile.smile == null ? '表情が取れませんでした' : good ? '頬をふくらませた顔と笑顔を見分けられます' : '頬をふくらませた顔と笑顔が混ざります。別の方法が必要です'}</p>`
-    + table(['', 'ふつう', '頬ふくらませ', '笑顔'], [['笑顔の値（ふだん）', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].smile))], ['笑顔の値（最大）', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].max))], ['脈の信頼度', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].conf))], ['脈の規則正しさ', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].reg, 2))]]);
+  const good = R.smile.at != null && R.cheeks.at == null && R.plain.at == null;
+  $('result').innerHTML = `<p class="verdict">${R.smile.smile == null ? '表情が取れませんでした' : good ? '頬をふくらませた顔と笑顔を見分けられます' : R.smile.at == null ? '笑顔を拾えませんでした。もっと大きく笑ってみてください' : '笑っていない顔も、笑顔と判定されました'}</p>`
+    + table(['', 'ふつう', '頬ふくらませ', '笑顔'], [['笑顔と判定', ...['plain', 'cheeks', 'smile'].map((k) => (R[k].at == null ? 'なし' : `${f(R[k].at, 1)} 秒後`))], ['笑顔の値（中央）', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].smile))], ['笑顔の値（最大）', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].max))], ['脈の信頼度', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].conf))], ['脈の規則正しさ', ...['plain', 'cheeks', 'smile'].map((k) => f(R[k].reg, 2))]]);
 }
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 async function testItem() {
