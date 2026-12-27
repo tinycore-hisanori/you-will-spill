@@ -24,9 +24,14 @@
 
 <main id="pRoom" hidden><img id="room" src="assets/room.webp" alt=""><div id="talk"><p id="line" aria-live="polite"></p><div id="choice"></div><small id="next" data-t="next"></small></div></main>
 
-<main id="pFile" class="page" hidden><h2 class="huge" data-t="fileH"></h2><div id="stampbox"></div><p id="milkproof"></p><p id="cheat"></p><p id="boring"></p><div id="heartbox"><h3 id="hearttitle"></h3><canvas id="heart" width="1100" height="222"></canvas></div><p data-t="fileP"></p><div id="rows"></div>
-  <canvas id="trace" width="1100" height="170"></canvas><p class="note" data-t="trace"></p><p id="record"></p>
-  <div class="btns"><button id="again" class="big" data-t="again"></button><button id="save" data-t="save"></button><button id="quit" data-t="quit"></button><span id="saved" aria-live="polite"></span></div></main>
+<main id="pFile" hidden>
+  <header id="verdict"><img id="vpic" alt=""><div><small data-t="said"></small><b id="vsaid"></b></div><div><small data-t="took"></small><b id="vtook"></b></div><strong id="stamp"></strong></header>
+  <section id="heartbox"><h3 id="hearttitle"></h3><div class="cv"><canvas id="heart"></canvas></div></section>
+  <section id="rank"><h3 data-t="rank"></h3><div id="rows"></div></section>
+  <section id="beats"><h3 data-t="trace"></h3><div class="cv"><canvas id="trace"></canvas></div></section>
+  <section id="tiles"><div><small data-t="tMilk"></small><b id="nMilk"></b><span id="cMilk"></span></div><div><small data-t="tHeld"></small><b id="nHeld"></b><span id="cHeld"></span></div><div><small data-t="tDull"></small><b id="nDull"></b><span id="cDull"></span></div></section>
+  <footer><button id="again" class="big" data-t="again"></button><button id="save" data-t="save"></button><button id="quit" data-t="quit"></button><span id="saved" aria-live="polite"></span><span id="record"></span></footer>
+</main>
 
 <aside id="live" hidden><div><span data-t="breath"></span> <b id="lb"></b></div><canvas id="cb" width="300" height="60"></canvas><div><span data-t="pulse"></span> <b id="lp"></b></div><canvas id="cp" width="300" height="60"></canvas></aside>
 <div id="black"></div>

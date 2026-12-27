@@ -155,36 +155,49 @@ async function room() {
   if (guess) { rec.n++; if (guess === run.truth) rec.hit++; store.set(k, rec); }
   run.record = rec; run.savedId = null; $('saved').textContent = ''; $('save').disabled = false; show('pFile'); evidence();
 }
+// A canvas that is sharp at whatever size the layout gives it. Returns [context, width, height] in CSS pixels.
+function sheet(id) {
+  const cv = $(id), r = cv.parentElement.getBoundingClientRect(), k = devicePixelRatio || 1, W = Math.max(1, r.width - 6), H = Math.max(1, r.height - 6);
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k); const g = cv.getContext('2d'); g.scale(k, k); g.lineJoin = 'round'; return [g, W, H];
+}
 // The heartbeat itself, for the accused thing: as the camera gave it, and after the slow wander is filtered out.
 function heartPicture() {
-  const item = run.result.guess || run.truth, cv = $('heart'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const item = run.result.guess || run.truth, [g, W, H] = sheet('heart'), u = Math.max(12, H / 15);
   const best = run.events.filter((e) => e.item === item).map((e) => { const a = e.t - PRE, b = e.t + POST, p = pulsePicture(S.pulse, a, b), c = A.slice(S.pulse, a, b).map((x) => x.c ?? 0); return p && { e, a, b, p, conf: c.length ? A.mean(c) : 0 }; }).filter(Boolean).sort((x, y) => y.conf - x.conf)[0];
-  $('heartbox').hidden = !best; if (!best) return;
   $('hearttitle').textContent = t.heart(t.items[item]);
-  const { a, b, p, e } = best, X = (s) => 10 + (s - a) / (b - a) * (W - 20);
-  g.clearRect(0, 0, W, H); g.fillStyle = COLOR[item]; g.globalAlpha = 0.22; g.fillRect(X(e.t), 0, X(b) - X(e.t), H); g.globalAlpha = 1;
+  const word = (s, x, y) => { g.font = `700 ${u}px "Trebuchet MS","Yu Gothic UI",sans-serif`; g.lineWidth = u / 3; g.strokeStyle = '#fff'; g.strokeText(s, x, y); g.fillStyle = '#17130f'; g.fillText(s, x, y); };
+  if (!best) { word(t.nothing, u, H / 2); return; }
+  const { a, b, p, e } = best, X = (s) => u + (s - a) / (b - a) * (W - 2 * u);
+  g.fillStyle = COLOR[item]; g.globalAlpha = 0.2; g.fillRect(X(e.t), 0, W - X(e.t), H); g.globalAlpha = 1;
   const strip = (v, top, h, color, width) => { const lo = Math.min(...v), hi = Math.max(...v), Y = (x) => top + h - (x - lo) / (hi - lo || 1) * h; g.beginPath(); g.strokeStyle = color; g.lineWidth = width; v.forEach((x, i) => (i ? g.lineTo(X(p.t[i]), Y(x)) : g.moveTo(X(p.t[i]), Y(x)))); g.stroke(); return Y; };
-  g.font = '700 17px "Trebuchet MS","Yu Gothic UI",sans-serif';
-  strip(p.raw, 28, 56, '#8a8172', 2); const Y = strip(p.clean, 128, 82, '#c8321f', 3.5);
-  for (const s of A.beats(S.pulse, a, b)) { const i = Math.round((s - p.t[0]) * 60); if (p.clean[i] === undefined) continue; g.beginPath(); g.fillStyle = '#17130f'; g.arc(X(s), Y(p.clean[i]), 5, 0, 7); g.fill(); }
-  const word = (s, x, y) => { g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(s, x, y); g.fillStyle = '#17130f'; g.fillText(s, x, y); };
-  word(t.raw, 12, 20); word(t.filtered, 12, 112); word('▼ ' + t.items[item], X(e.t) - 6, 20);
+  strip(p.raw, H * 0.13, H * 0.2, '#8a8172', 2); const Y = strip(p.clean, H * 0.5, H * 0.43, '#c8321f', 4);
+  for (const s of A.beats(S.pulse, a, b)) { const i = Math.round((s - p.t[0]) * 60); if (p.clean[i] === undefined) continue; g.beginPath(); g.fillStyle = '#17130f'; g.arc(X(s), Y(p.clean[i]), Math.max(5, H / 45), 0, 7); g.fill(); }
+  word(t.raw, u, u * 1.3); word(t.filtered, u, H * 0.45); word('▼ ' + t.items[item], X(e.t) - u * 0.4, u * 1.3);
+}
+// One short line per held breath: the time from each heartbeat to the next.
+function beatPicture() {
+  const [g, W, H] = sheet('trace'), n = run.events.length, w = W / n, lines = run.events.map((e, k) => ({ e, k, p: A.intervals(A.beats(S.pulse, e.t - PRE, e.t + POST)) }));
+  const all = lines.flatMap((x) => (x.p.length > 1 ? x.p.map((q) => q.v) : [])), lo = Math.min(...all) - 0.02, hi = Math.max(...all) + 0.02, bar = H * 0.1, Y = (v) => H * 0.82 - (v - lo) / (hi - lo) * H * 0.72;
+  for (const { e, k, p } of lines) {
+    const X = (s) => (k + 0.08 + (s - e.t + PRE) / (PRE + POST) * 0.84) * w;
+    g.fillStyle = COLOR[e.item]; g.globalAlpha = 0.28; g.fillRect(X(e.t), 0, X(e.t + POST) - X(e.t), H); g.globalAlpha = 1;
+    const h = e.item === run.truth ? bar : bar * 0.3; g.fillRect(X(e.t), H - h, X(e.t + POST) - X(e.t), h);
+    if (p.length < 2) continue;
+    g.beginPath(); g.strokeStyle = g.fillStyle = '#17130f'; g.lineWidth = 2; p.forEach((q, i) => (i ? g.lineTo(X(q.t), Y(q.v)) : g.moveTo(X(q.t), Y(q.v)))); g.stroke();
+    for (const q of p) { g.beginPath(); g.arc(X(q.t), Y(q.v), Math.max(2.5, H / 55), 0, 7); g.fill(); }
+  }
 }
 function evidence() {
-  heartPicture();
-  const R = run.result, top = Math.max(0.01, ...R.table.map((x) => x.score || 0)), z = (v, n) => (v == null ? t.noread : `${v > 0 ? '+' : ''}${v.toFixed(1)} (${t.rounds(n)})`);
-  $('rows').innerHTML = [...R.table].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((x) => `<div class="r ${x.item === R.guess ? 'hit' : ''}"><img src="${img(x.item)}" alt=""><div><b>${t.items[x.item]}</b><br>${x.item === R.guess ? `<em>${t.said}</em>` : ''}${x.item === run.truth ? `<em class="t">${t.took}</em>` : ''}</div><div class="b"><i style="width:${(x.score || 0) / top * 100}%"></i></div><small>${t.beat} ${z(x.ibi, x.ibiN)}<br>${t.br} ${z(x.breath, x.breathN)}</small></div>`).join('');
-  const m = run.milk; $('milkproof').textContent = m.held == null || m.rest == null ? '' : t.proof(m.held.toFixed(0), m.rest.toFixed(0), m.held > m.rest + 3);
-  const h = run.breath; $('cheat').textContent = h ? t.cheat(h.held, h.of) : '';
-  $('boring').textContent = t.boring(run.events.length - run.dropped, run.events.length);
+  const R = run.result, top = Math.max(0.01, ...R.table.map((x) => x.score || 0)), hit = R.guess && R.guess === run.truth, m = run.milk, h = run.breath, used = run.events.length - run.dropped;
+  $('vpic').src = img(R.guess || run.truth); $('vsaid').textContent = R.guess ? t.items[R.guess] : t.nothing; $('vtook').textContent = t.items[run.truth];
+  $('stamp').textContent = hit ? t.guilty : R.guess ? t.framed : t.perfect;
+  $('rows').innerHTML = [...R.table].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((x) => `<div class="r ${x.item === R.guess ? 'hit' : ''} ${x.item === run.truth ? 'true' : ''}"><img src="${img(x.item)}" alt=""><b>${t.items[x.item]}</b><div class="b"><i style="width:${(x.score || 0) / top * 100}%"></i></div></div>`).join('');
+  const ok = m.held != null && m.rest != null;
+  $('nMilk').textContent = ok ? `${m.rest.toFixed(0)}→${m.held.toFixed(0)}` : '—'; $('cMilk').textContent = ok ? t.cMilk(m.held > m.rest + 3) : '';
+  $('nHeld').textContent = h ? `${h.held} / ${h.of}` : '—'; $('cHeld').textContent = h ? t.cHeld(h.of - h.held) : '';
+  $('nDull').textContent = `${used} / ${run.events.length}`; $('cDull').textContent = t.cDull;
   $('record').textContent = run.record.n ? t.record(run.record.hit, run.record.n) : '';
-  const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 4, b = run.events.at(-1).t + 5, X = (s) => (s - a) / (b - a) * W;
-  g.clearRect(0, 0, W, H);
-  for (const e of run.events) { g.globalAlpha = 0.28; g.fillStyle = COLOR[e.item]; g.fillRect(X(e.t), 0, X(e.t + POST) - X(e.t), H); g.globalAlpha = 1; const h = e.item === run.truth ? 16 : 5; g.fillRect(X(e.t), H - h, X(e.t + POST) - X(e.t), h); }
-  // One short line per held breath: the time from each heartbeat to the next.
-  const lines = run.events.map((e) => ({ e, p: A.intervals(A.beats(S.pulse, e.t - PRE, e.t + POST)) })).filter((x) => x.p.length > 1), all = lines.flatMap((x) => x.p.map((q) => q.v)); if (!all.length) return;
-  const lo = Math.min(...all) - 0.02, hi = Math.max(...all) + 0.02, Y = (v) => H - 24 - (v - lo) / (hi - lo) * (H - 34);
-  for (const { p } of lines) { g.beginPath(); g.strokeStyle = '#17130f'; g.lineWidth = 2; p.forEach((q, i) => (i ? g.lineTo(X(q.t), Y(q.v)) : g.moveTo(X(q.t), Y(q.v)))); g.stroke(); g.fillStyle = '#17130f'; for (const q of p) { g.beginPath(); g.arc(X(q.t), Y(q.v), 4, 0, 7); g.fill(); } }
+  heartPicture(); beatPicture();
 }
 async function save() {
   $('save').disabled = true; const R = run.result, rel = (x) => ({ ...x, t: x.t - run.from });
@@ -212,5 +225,6 @@ async function save() {
   $('stolen').onclick = milk; $('cancel').onclick = () => { cancelled = true; };
   $('again').onclick = steal; $('save').onclick = save; $('quit').onclick = () => window.lab.quit();
   document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 's' && sdk && e.target.tagName !== 'INPUT') { const v = $('live').hidden; $('live').hidden = !v; store.set('live', v); } });
+  let wait; window.addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (run?.result && !$('pFile').hidden) evidence(); }, 120); });
   requestAnimationFrame(frame);
 })();

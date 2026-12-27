@@ -26,7 +26,7 @@ Paste the key on the first screen. It is never written to the project. If you ti
 | `npm run lab` | The signal test bench used while designing the game (Japanese) |
 | `npm test` | Tests for the signal analysis |
 
-For a readable signal: light on your face from the front, chest in view, lean back, keep your head still. Breathe whenever you need to. Press **S** to show the live signals.
+For a readable signal: light on your face from the front, chest in view, lean back, keep your head still. Breathe whenever you need to. Press **S** to show the live signals. The game opens in full screen: **F11** switches it, **Esc** leaves it.
 
 ## How it uses SmartSpectra
 

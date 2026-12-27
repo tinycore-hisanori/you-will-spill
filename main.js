@@ -21,7 +21,7 @@ const keyFile = () => path.join(app.getPath('userData'), 'presage-key.bin');
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1180, height: 860, backgroundColor: '#f4f1ea', autoHideMenuBar: true,
+    width: 1180, height: 860, minWidth: 960, minHeight: 600, fullscreen: !LAB && !process.argv.includes('--window'), backgroundColor: '#f4f1ea', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'dist', 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -32,6 +32,11 @@ function createWindow() {
   if (!DEMO) require('@smartspectra/node-sdk/main').bindSmartSpectraIpc(win);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // F11 switches full screen, Esc leaves it.
+  win.webContents.on('before-input-event', (e, k) => {
+    if (LAB || k.type !== 'keyDown') return;
+    if (k.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } else if (k.key === 'Escape' && win.isFullScreen()) win.setFullScreen(false);
+  });
   win.loadFile(path.join(__dirname, LAB ? 'lab.html' : 'index.html'));
 }
 
