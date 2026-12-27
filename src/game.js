@@ -7,7 +7,8 @@ const { S, now, cleanKey, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
 const ITEMS = ['pudding', 'crown', 'key', 'tuna', 'violin'];
 const COLOR = { pudding: '#e0a21b', crown: '#b3261e', key: '#6b8e23', tuna: '#2a6fb0', violin: '#8e44ad' };
-const PUFF = 0.7, GAG = chaos.BEATS.total, REST = 4.6, PRE = 2.5, POST = 4.6;   // seconds; cheeks are full only for PUFF + GAG
+// Seconds. The cheeks are full, and the breath is held, for PUFF + GAG; the thing shows up inside that quiet window.
+const PUFF = 0.8, GAG = chaos.BEATS.total, REST = 2.8, PRE = chaos.BEATS.what, POST = GAG - PRE;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* optional */ } } };
 
 let info, sdk, lang = store.get('lang', 'en'), t = T[lang], code = -1, run = null, cancelled = false;
@@ -76,7 +77,7 @@ async function spill() {
 
 // ---- the game ----
 function steal() {
-  cancelled = false; run = { opened: now(), spills: [], events: [], spitting: false, armed: undefined };
+  cancelled = false; run = { opened: now(), spills: [], events: [], holds: [], spitting: false, armed: undefined };
   $('live').hidden = !store.get('live', false); show('pSteal'); hint();
 }
 const say = (m) => { $('pic').hidden = true; $('msg').hidden = false; $('msg').textContent = m; };
@@ -87,29 +88,23 @@ function clearJoke() { cues.forEach(clearTimeout); cues = []; $('scene').hidden 
 function joke(c) {
   clearJoke(); $('pic').hidden = true; $('msg').hidden = true;
   // A laugh freezes the scene, so no later cue may draw over the spill.
-  chaos.play(c, t.chaos, $('scene'), caption, img, (sec, f) => cues.push(setTimeout(() => { if (run.armed && !run.spitting && !cancelled) f(); }, sec * 1000)));
+  chaos.play(c, t.chaos, t.items[c.thing], $('scene'), caption, img, (sec, f) => cues.push(setTimeout(() => { if (run.armed && !run.spitting && !cancelled) f(); }, sec * 1000)), () => { const e = { round: c.round, item: c.thing, t: now() }; run.events.push(e); if (info.demo && e.item === info.demoItem) { sdk.react = e.t; sdk.reactFor = POST; } });
 }
 async function milk() {
   FX.wake(); $('count').textContent = '0'; $('bar').style.width = '0'; $('cap').textContent = ''; setFace('calm'); show('pMilk');
   try {
     run.from = now(); run.armed = false; say(t.ready); caption(t.readyP); await sleep(3);
-    // Everyone needs to breathe: one joke with full cheeks, then a rest. The five things appear only in the rests.
-    run.jokes = chaos.deal(5, t.chaos.when.length); const first = shuffle(ITEMS);
-    let second; do second = shuffle(ITEMS); while (second[0] === first[4]);
-    const queue = [...first.map((item) => ({ round: 0, item })), ...second.map((item) => ({ round: 1, item }))], calm = shuffle([...t.rest.keys(), ...t.rest.keys()]);
-    for (let k = 0; k < 5; k++) {
-      say(t.puff); caption(''); FX.refill(); setFace('full'); await sleep(PUFF);
-      run.since = now(); run.armed = true; joke(run.jokes[k]);
-      if (info.demo && k === 1) { setTimeout(() => { sdk.smile = 60; }, 1000); setTimeout(() => { sdk.smile = 0; }, 2000); }
-      await sleep(GAG); clearJoke();
-      if (!run.spitting) { say(t.gulp); caption(''); setFace('calm'); FX.gulp(); await sleep(0.8); }   // a late laugh still counts here
+    // The milk is there to quiet the breath, because a held breath makes the pulse readable. So the things appear only then.
+    const first = shuffle(ITEMS); let second; do second = shuffle(ITEMS); while (second[0] === first[4]);
+    run.jokes = chaos.deal([...first, ...second], t.chaos.when.length).map((c, k) => ({ ...c, round: k < 5 ? 0 : 1 }));
+    for (const [k, c] of run.jokes.entries()) {
+      say(t.puff); caption(t.left(run.jokes.length - k)); FX.refill(); setFace('full'); if (info.demo) sdk.hold = true; await sleep(PUFF);
+      run.since = now(); run.armed = true; run.holds.push([now(), now() + GAG]); joke(c);
+      if (info.demo && k === 3) { setTimeout(() => { sdk.smile = 60; }, 3500); setTimeout(() => { sdk.smile = 0; }, 4500); }
+      const end = now() + GAG; while (now() < end && !run.spitting) await sleep(0.05);
       while (run.spitting) await sleep(0.05);
-      run.armed = false; setFace('calm');
-      for (const e of queue.splice(0, 2)) {
-        picture(e.item, t.rest[calm.pop()]); FX.calm(); e.t = now(); run.events.push(e);
-        if (info.demo && e.item === info.demoItem) { sdk.react = e.t; sdk.reactFor = POST; }
-        await sleep(REST);
-      }
+      clearJoke(); if (info.demo) sdk.hold = false;
+      say(t.gulp); caption(''); setFace('calm'); FX.gulp(); await sleep(0.7); run.armed = false; await sleep(REST - 0.7);
     }
     run.armed = false; $('cap').textContent = ''; const n = run.spills.length;
     say(n ? t.some(n) : t.clean); setFace(n ? 'calm' : 'proud'); FX.cheer(); await sleep(1.8);
@@ -118,9 +113,13 @@ async function milk() {
 }
 function judge() {
   // A picture seen near a spill says nothing about guilt, so it is dropped.
-  const dirty = (e) => run.spills.some((x) => x > e.t - PRE && x < e.t + POST) || A.firstSmile(S.smile, e.t, e.t + POST) != null;
+  const dirty = (e) => run.spills.some((x) => x > e.t - PRE && x < e.t + POST);
   const ev = run.events.filter((e) => !dirty(e));
-  run.result = A.oddOneOut(S.pulse, S.breath, ev, ITEMS, { pre: PRE, post: POST, minRounds: 1 }); run.dropped = run.events.length - ev.length;
+  run.result = A.oddOneOut(S.pulse, S.breath, ev, ITEMS, { pre: PRE, post: POST, minRounds: 1, breathWeight: 0.3, minItems: 4 }); run.dropped = run.events.length - ev.length;
+  // Did the milk do its job? Pulse confidence with the breath held, against the rests of the same game.
+  const inHold = (x) => run.holds.some(([a, b]) => x > a + 1 && x < b), inRest = (x) => run.holds.some(([, b]) => x > b + 0.5 && x < b + REST);
+  const avg = (f) => { const v = S.pulse.filter((p) => p.c != null && f(p.t)).map((p) => p.c); return v.length > 30 ? A.mean(v) : null; };
+  run.milk = { held: avg(inHold), rest: avg(inRest) };
 }
 
 // ---- the interrogation ----
@@ -142,11 +141,12 @@ async function room() {
   $('next').hidden = true; $('room').src = img('room'); $('line').textContent = ''; $('choice').replaceChildren(); show('pRoom'); $('black').classList.remove('on'); await sleep(0.4);
   const guess = run.result.guess, pick = () => choose(ITEMS.map((i) => [i, t.items[i]]));
   for (const l of t.lines) { await speak(l); await press(); }
+  if (guess) { const x = run.result.table.find((r) => r.item === guess), p = x.ibi != null && Math.abs(x.ibi) >= Math.abs(x.breath ?? 0) * 0.55; await speak(t.clue(t.items[guess], p ? (x.ibi > 0 ? 'slow' : 'fast') : 'breath')); await press(); }
   if (guess) {
     FX.accuse(); await speak(t.accuse(t.items[guess]));
     if (await choose([[1, t.yes], [0, t.no]])) { run.truth = guess; FX.cheer(); await speak(t.solved); }
     else { await speak(t.which); run.truth = await choose(ITEMS.filter((i) => i !== guess).map((i) => [i, t.items[i]])); $('room').src = img('room-wrong'); FX.sad(); await speak(t.wrong(t.items[run.truth])); }
-  } else { await speak(t.blind); await press(); await speak(t.blind2); run.truth = await pick(); $('room').src = img('room-wrong'); FX.sad(); await speak(t.none(t.items[run.truth])); }
+  } else { await speak(run.dropped >= 4 ? t.escaped : t.blind); await press(); await speak(t.blind2); run.truth = await pick(); $('room').src = img('room-wrong'); FX.sad(); await speak(t.none(t.items[run.truth])); }
   await press();
   const k = info.demo ? 'record-demo' : 'record', rec = store.get(k, { n: 0, hit: 0 });
   if (guess) { rec.n++; if (guess === run.truth) rec.hit++; store.set(k, rec); }
@@ -155,17 +155,20 @@ async function room() {
 function evidence() {
   const R = run.result, top = Math.max(0.01, ...R.table.map((x) => x.score || 0)), z = (v, n) => (v == null ? t.noread : `${v > 0 ? '+' : ''}${v.toFixed(1)} (${t.rounds(n)})`);
   $('rows').innerHTML = [...R.table].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((x) => `<div class="r ${x.item === R.guess ? 'hit' : ''}"><img src="${img(x.item)}" alt=""><div><b>${t.items[x.item]}</b><br>${x.item === R.guess ? `<em>${t.said}</em>` : ''}${x.item === run.truth ? `<em class="t">${t.took}</em>` : ''}</div><div class="b"><i style="width:${(x.score || 0) / top * 100}%"></i></div><small>${t.beat} ${z(x.ibi, x.ibiN)}<br>${t.br} ${z(x.breath, x.breathN)}</small></div>`).join('');
+  const m = run.milk; $('milkproof').textContent = m.held == null || m.rest == null ? '' : t.proof(m.held.toFixed(0), m.rest.toFixed(0), m.held > m.rest + 3);
+  $('boring').textContent = t.boring(run.events.length - run.dropped, run.events.length);
   $('record').textContent = run.record.n ? t.record(run.record.hit, run.record.n) : '';
-  const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 14, b = run.events.at(-1).t + 10, X = (s) => (s - a) / (b - a) * W;
+  const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 4, b = run.events.at(-1).t + 5, X = (s) => (s - a) / (b - a) * W;
   g.clearRect(0, 0, W, H);
   for (const e of run.events) { g.globalAlpha = 0.28; g.fillStyle = COLOR[e.item]; g.fillRect(X(e.t), 0, X(e.t + POST) - X(e.t), H); g.globalAlpha = 1; const h = e.item === run.truth ? 16 : 5; g.fillRect(X(e.t), H - h, X(e.t + POST) - X(e.t), h); }
-  const w = A.slice(S.breath, a, b); if (w.length < 2) return;
-  let lo = Infinity, hi = -Infinity; for (const p of w) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
-  g.beginPath(); g.strokeStyle = '#17130f'; g.lineWidth = 1.5; w.forEach((p, i) => { const y = H - 22 - (p.v - lo) / (hi - lo || 1) * (H - 30); if (i && p.t - w[i - 1].t < 0.5) g.lineTo(X(p.t), y); else g.moveTo(X(p.t), y); }); g.stroke();
+  // One short line per held breath: the time from each heartbeat to the next.
+  const lines = run.events.map((e) => ({ e, p: A.intervals(A.beats(S.pulse, e.t - PRE, e.t + POST)) })).filter((x) => x.p.length > 1), all = lines.flatMap((x) => x.p.map((q) => q.v)); if (!all.length) return;
+  const lo = Math.min(...all) - 0.02, hi = Math.max(...all) + 0.02, Y = (v) => H - 24 - (v - lo) / (hi - lo) * (H - 34);
+  for (const { p } of lines) { g.beginPath(); g.strokeStyle = '#17130f'; g.lineWidth = 2; p.forEach((q, i) => (i ? g.lineTo(X(q.t), Y(q.v)) : g.moveTo(X(q.t), Y(q.v)))); g.stroke(); g.fillStyle = '#17130f'; for (const q of p) { g.beginPath(); g.arc(X(q.t), Y(q.v), 4, 0, 7); g.fill(); } }
 }
 async function save() {
   $('save').disabled = true; const R = run.result, rel = (x) => ({ ...x, t: x.t - run.from });
-  run.savedId = await saveRun(info, 'game', run.from, { spills: run.spills.map((x) => x - run.from), events: run.events.map(rel), dropped: run.dropped, rows: R.rows.map(rel), table: R.table, guess: R.guess, margin: R.margin, truth: run.truth, hit: R.guess === run.truth });
+  run.savedId = await saveRun(info, 'game', run.from, { spills: run.spills.map((x) => x - run.from), events: run.events.map(rel), dropped: run.dropped, milk: run.milk, holds: run.holds.map((h) => h.map((x) => x - run.from)), rows: R.rows.map(rel), table: R.table, guess: R.guess, margin: R.margin, truth: run.truth, hit: R.guess === run.truth });
   $('saved').textContent = t.saved;
 }
 

@@ -84,7 +84,7 @@ const zs = (vals) => {
 const MIN_CONF = 20;
 // events: [{round, item, t}] with t = onset in seconds.
 // Which item stands apart from the other four, in a consistent direction?
-function oddOneOut(pulse, breath, events, items, { pre: PRE = 4, post: POST = 9, minRounds = 2 } = {}) {
+function oddOneOut(pulse, breath, events, items, { pre: PRE = 4, post: POST = 9, minRounds = 2, breathWeight = 1, minItems = items.length } = {}) {
   const rows = events.map((e) => {
     const iv = intervals(beats(pulse, e.t - PRE, e.t + POST));
     const pre = iv.filter((o) => o.t < e.t).map((o) => o.v);
@@ -107,13 +107,13 @@ function oddOneOut(pulse, breath, events, items, { pre: PRE = 4, post: POST = 9,
       o[k + 'N'] = v.length;
       o[k] = v.length >= minRounds ? mean(v) : null;
     }
-    const p = [o.ibi, o.breath].filter((x) => x != null);
-    o.score = p.length ? Math.sqrt(mean(p.map((x) => x * x))) : null;
+    const p = [[o.ibi, 1], [o.breath, breathWeight]].filter(([x]) => x != null), w = p.reduce((s, [, k]) => s + k, 0);
+    o.score = w ? Math.sqrt(p.reduce((s, [x, k]) => s + k * x * x, 0) / w) : null;
     return o;
   });
   const ranked = table.filter((r) => r.score != null).sort((a, b) => b.score - a.score);
-  return { rows, table, guess: ranked.length === items.length ? ranked[0].item : null,
-    margin: ranked.length === items.length ? ranked[0].score - ranked[1].score : null };
+  return { rows, table, guess: ranked.length >= minItems ? ranked[0].item : null,
+    margin: ranked.length >= minItems ? ranked[0].score - ranked[1].score : null };
 }
 // The smile score flickers even during a steady laugh, so a smile is a short
 // burst: 3 samples at or above the line within 0.5 s. Returns its time or null.

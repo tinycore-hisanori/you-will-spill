@@ -12,12 +12,12 @@ class DemoSource {
   tick() {
     const now = Date.now() / 1000, m = { breathing: { upperTrace: [], rate: [] }, cardio: { arterialPressureTrace: [], pulseRate: [] }, face: { expression: [] } };
     for (let t = this.last + 1 / 30; t <= now; t += 1 / 30) {
-      const re = this.react && t - this.react > 1 && t - this.react < (this.reactFor || 9);
+      const re = this.react && t - this.react > 0.4 && t - this.react < (this.reactFor || 9);
       this.phase += (72 - (re ? 7 : 0)) / 60 / 30;
       const p = this.phase % 1, us = Math.round(t * 1e6);
       this.br += (this.hold ? 0 : 1) * 2 * Math.PI * 0.25 / 30;
       const b = Math.sin(this.br) * (re ? 0.6 : 1);
-      m.cardio.arterialPressureTrace.push({ value: Math.exp(-((p - 0.25) ** 2) / 0.012) + 0.35 * Math.exp(-((p - 0.55) ** 2) / 0.01) + (this.hold ? 0 : 0.5 * b) + (Math.random() - 0.5) * 0.25, confidence: 70, timestamp: us });
+      m.cardio.arterialPressureTrace.push({ value: Math.exp(-((p - 0.25) ** 2) / 0.012) + 0.35 * Math.exp(-((p - 0.55) ** 2) / 0.01) + (this.hold ? 0 : 0.5 * b) + (Math.random() - 0.5) * 0.25, confidence: this.hold ? 70 : 45, timestamp: us });
       m.breathing.upperTrace.push({ value: b + (Math.random() - 0.5) * 0.05, timestamp: us });
       this.last = t;
     }

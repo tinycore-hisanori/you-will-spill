@@ -2,8 +2,9 @@
 
 **A milk-holding game with an ulterior motive.** Built for the Presage SmartSpectra SDK Challenge: Round Two.
 
-Puff out your cheeks as if they were full of milk, six seconds at a time. Absurd things happen. Laugh, and you spill.
-Then the lights go out, and a detective explains why you are really here.
+It looks like a try-not-to-laugh game: puff out your cheeks, hold your breath as if your mouth were full of milk, and do not laugh. Then the lights go out, and a detective explains what the milk was really for.
+
+**The milk is a noise filter.** A camera sees your pulse as a tiny change, and your breathing moves everything around it. Hold your breath and the breathing goes away, so the heartbeat is what is left. Nobody likes being told to hold still and stop breathing for a measurement. Everybody will do it for milk.
 
 > Imaginary milk only. Real milk and laughing is a choking hazard.
 
@@ -25,24 +26,26 @@ Paste the key on the first screen. It is never written to the project. If you ti
 | `npm run lab` | The signal test bench used while designing the game (Japanese) |
 | `npm test` | Tests for the signal analysis |
 
-For a readable signal: light on your face from the front, chest in view, lean back, keep your head still. Press **S** to show the live signals.
-
-## The jokes
-
-Every joke is a random sentence: when, where, who, did what (`src/chaos.js`). The words arrive one at a time and the punchline is acted out by assembling a background, a character, a prop and a movement on the spot. That gives 7,920 combinations, each with its own picture, with no waiting and no network. No part repeats within a game.
+For a readable signal: light on your face from the front, chest in view, lean back, keep your head still. Breathe whenever you need to. Press **S** to show the live signals.
 
 ## How it uses SmartSpectra
 
 | Signal | Used for |
 |---|---|
+| Pulse waveform with its confidence | The detective's main clue: the time between heartbeats while the breath is held |
+| Breathing trace | A small vote: did the chest move although the breath was held? |
 | Facial expression (happy) | Deciding that you laughed, even with puffed cheeks |
-| Breathing trace | The detective's main clue |
-| Pulse waveform with its confidence | Beat-to-beat timing, the second clue. Left out when confidence is low |
 | Validation status | "One suspect at a time, please" |
 
-Five ordinary pictures fill the rests between the jokes, twice each. You secretly "stole" one of them. For each picture the game compares your heartbeat spacing before and after it, and how much your chest moved, with the other four pictures of the same round. The one that keeps standing apart in the same direction is the accusation. This is the idea behind the concealed information test, played for laughs.
+You secretly "steal" one of five things. Ten times you fill your cheeks for about seven seconds, and in the middle of each quiet window one of the five things turns up in a joke. For each window the game compares the spacing of your heartbeats before and after the thing appeared, then compares the five things with each other. The one that stands apart is the accusation, whether the heart sped up or slowed down. This borrows from the concealed information test, played for laughs.
 
-A picture seen while you are laughing is thrown out. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so.
+At the end the game shows whether the milk worked on you: pulse confidence with your cheeks full against the rests. In the first test on the author it went from 26 to 46 on average over three held breaths (`npm run lab`).
+
+**The paradox:** a laugh shakes the signal, so windows with a laugh in them are thrown out. The best evidence comes from the worst jokes. Whoever obeys the rules and keeps a straight face gets caught; whoever laughs at everything commits the perfect crime. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so. Expect him to be wrong often: a few heartbeats per picture is very little evidence, and the game is built so that a wrong accusation is a good ending too.
+
+## The jokes
+
+Every joke is a random sentence: when, where, who, did what (`src/chaos.js`). The words arrive one at a time and the punchline is acted out by assembling a background, a character, one of the five things and a movement on the spot. That gives 36,000 combinations, each with its own picture, with no waiting and no network.
 
 ## Consent and data
 

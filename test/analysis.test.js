@@ -43,16 +43,16 @@ function run(target, drop) {
   return A.oddOneOut(s.pulse, s.breath, ev, items).guess;
 }
 test('finds a planted reaction', () => { for (const it of items) assert.equal(run(it, 6), it); });
-test('the short game timing still finds a planted reaction', () => {
+test('a pulse change inside a held breath is found with the game timing', () => {
   let ok = 0;
-  for (const target of items) {
-    const ev = []; let t = 8;
-    for (let r = 0; r < 2; r++) { t += 3; for (const item of [...items].sort(() => rnd())) { ev.push({ round: r, item, t }); t += 4.6; } }
-    const s = synth({ T: t + 8, react: [], drop: 0 }), e0 = ev.filter((e) => e.item === target);
-    for (const p of s.breath) if (e0.some((e) => p.t > e.t + 0.5 && p.t < e.t + 4.6)) p.v *= 0.4;
-    if (A.oddOneOut(s.pulse, s.breath, ev, items, { pre: 2.5, post: 4.6, minRounds: 1 }).guess === target) ok++;
+  for (let n = 0; n < 20; n++) {
+    const target = items[n % 5], ev = []; let t = 8;
+    for (let r = 0; r < 2; r++) for (const item of [...items].sort(() => rnd())) { ev.push({ round: r, item, t }); t += 9.6; }
+    const pulse = []; let ph = 0;
+    for (let x = 0; x < t; x += 1 / 30) { const on = ev.some((e) => e.item === target && x > e.t + 0.4 && x < e.t + 3.8); ph += (on ? 65 : 72) / 1800; const p = ph % 1; pulse.push({ t: x, v: Math.exp(-((p - 0.25) ** 2) / 0.012) + 0.25 * rnd() }); }
+    if (A.oddOneOut(pulse, [], ev, items, { pre: 2.2, post: 3.8, minRounds: 1, breathWeight: 0.3, minItems: 4 }).guess === target) ok++;
   }
-  assert.ok(ok >= 4, String(ok));
+  assert.ok(ok >= 16, String(ok));
 });
 test('with no reaction, no item is favoured', () => {
   const c = {}; for (let i = 0; i < 60; i++) { const g = run('c', 0); c[g] = (c[g] || 0) + 1; }
@@ -63,6 +63,6 @@ test('every chaos part has words in both languages, and a deal never repeats one
   const m = { exports: {} }; new Function('module', src)(m); const C = m.exports, { T } = require('../src/text');
   for (const l of ['en', 'ja']) for (const [k, ids] of [['where', C.WHERE], ['who', C.WHO], ['what', Object.keys(C.WHAT)]]) assert.deepEqual(Object.keys(T[l].chaos[k]).sort(), [...ids].sort());
   assert.equal(T.en.chaos.when.length, T.ja.chaos.when.length);
-  for (let i = 0; i < 50; i++) { const d = C.deal(5, 10); for (const k of ['when', 'where', 'who', 'what']) assert.equal(new Set(d.map((x) => x[k])).size, 5); }
-  console.log(C.size() * T.en.chaos.when.length, 'combinations');
+  for (let i = 0; i < 50; i++) { const d = C.deal([...items, ...items], 10); for (const k of ['when', 'who', 'what']) assert.equal(new Set(d.map((x) => x[k])).size, 10); }
+  console.log(C.size() * T.en.chaos.when.length * items.length, 'combinations');
 });
