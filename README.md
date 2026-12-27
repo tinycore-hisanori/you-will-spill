@@ -2,7 +2,7 @@
 
 **A milk-holding game with an ulterior motive.** Built for the Presage SmartSpectra SDK Challenge: Round Two.
 
-Puff out your cheeks as if your mouth is full of milk. Absurd things happen. Laugh, and you spill.
+Puff out your cheeks as if they were full of milk, five seconds at a time. Absurd things happen. Laugh, and you spill.
 Then the lights go out, and a detective explains why you are really here.
 
 > Imaginary milk only. Real milk and laughing is a choking hazard.
@@ -36,9 +36,9 @@ For a readable signal: light on your face from the front, chest in view, lean ba
 | Pulse waveform with its confidence | Beat-to-beat timing, the second clue. Left out when confidence is low |
 | Validation status | "One suspect at a time, please" |
 
-Five ordinary pictures are hidden between the jokes, three times each. You secretly "stole" one of them. For each picture the game compares your heartbeat spacing before and after it, and how much your chest moved, with the other four pictures of the same round. The one that keeps standing apart in the same direction is the accusation. This is the idea behind the concealed information test, played for laughs.
+Five ordinary pictures fill the rests between the jokes, twice each. You secretly "stole" one of them. For each picture the game compares your heartbeat spacing before and after it, and how much your chest moved, with the other four pictures of the same round. The one that keeps standing apart in the same direction is the accusation. This is the idea behind the concealed information test, played for laughs.
 
-A picture shown near a laugh is thrown out. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so.
+A picture seen while you are laughing is thrown out. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so.
 
 ## Consent and data
 

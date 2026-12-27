@@ -76,7 +76,7 @@ function breathTravel(series, a, b, fs = 15) {
 }
 const zs = (vals) => {
   const ok = vals.filter((v) => v != null);
-  if (ok.length < 4) return vals.map(() => null);
+  if (ok.length < 3) return vals.map(() => null);
   const m = mean(ok), s = sd(ok);
   return vals.map((v) => (v == null || !s ? null : (v - m) / s));
 };
@@ -84,16 +84,16 @@ const zs = (vals) => {
 const MIN_CONF = 20;
 // events: [{round, item, t}] with t = onset in seconds.
 // Which item stands apart from the other four, in a consistent direction?
-function oddOneOut(pulse, breath, events, items) {
+function oddOneOut(pulse, breath, events, items, { pre: PRE = 4, post: POST = 9, minRounds = 2 } = {}) {
   const rows = events.map((e) => {
-    const iv = intervals(beats(pulse, e.t - 4, e.t + 9));
+    const iv = intervals(beats(pulse, e.t - PRE, e.t + POST));
     const pre = iv.filter((o) => o.t < e.t).map((o) => o.v);
-    const post = iv.filter((o) => o.t >= e.t + 1.5).map((o) => o.v);
-    const conf = slice(pulse, e.t - 4, e.t + 9).map((p) => p.c).filter((c) => c != null);
+    const post = iv.filter((o) => o.t >= e.t + POST / 6).map((o) => o.v);
+    const conf = slice(pulse, e.t - PRE, e.t + POST).map((p) => p.c).filter((c) => c != null);
     const readable = !conf.length || mean(conf) >= MIN_CONF;   // a poor pulse is left out, breathing still counts
     return { ...e, conf: conf.length ? mean(conf) : null,
-      ibi: readable && pre.length >= 2 && post.length >= 4 ? (mean(post) - mean(pre)) * 1000 : null,
-      breath: breathTravel(breath, e.t, e.t + 9) };
+      ibi: readable && pre.length >= (PRE >= 4 ? 2 : 1) && post.length >= Math.round(POST / 2.25) ? (mean(post) - mean(pre)) * 1000 : null,
+      breath: breathTravel(breath, e.t, e.t + POST) };
   });
   const rounds = [...new Set(rows.map((r) => r.round))];
   for (const k of ['ibi', 'breath']) for (const n of rounds) {
@@ -105,7 +105,7 @@ function oddOneOut(pulse, breath, events, items) {
     for (const k of ['ibi', 'breath']) {
       const v = g.map((r) => r[k + 'Z']).filter((x) => x != null);
       o[k + 'N'] = v.length;
-      o[k] = v.length >= 2 ? mean(v) : null;
+      o[k] = v.length >= minRounds ? mean(v) : null;
     }
     const p = [o.ibi, o.breath].filter((x) => x != null);
     o.score = p.length ? Math.sqrt(mean(p.map((x) => x * x))) : null;

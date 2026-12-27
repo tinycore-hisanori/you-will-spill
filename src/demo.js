@@ -12,7 +12,7 @@ class DemoSource {
   tick() {
     const now = Date.now() / 1000, m = { breathing: { upperTrace: [], rate: [] }, cardio: { arterialPressureTrace: [], pulseRate: [] }, face: { expression: [] } };
     for (let t = this.last + 1 / 30; t <= now; t += 1 / 30) {
-      const re = this.react && t - this.react > 1 && t - this.react < 9;
+      const re = this.react && t - this.react > 1 && t - this.react < (this.reactFor || 9);
       this.phase += (72 - (re ? 7 : 0)) / 60 / 30;
       const p = this.phase % 1, us = Math.round(t * 1e6);
       this.br += (this.hold ? 0 : 1) * 2 * Math.PI * 0.25 / 30;

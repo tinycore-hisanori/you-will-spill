@@ -15,6 +15,7 @@ button:hover:not(:disabled){background:var(--lamp)}button:disabled{opacity:.4;cu
 #pMilk{position:fixed;inset:0;background:#9ed8f5 url(assets/stage.webp) center/cover}
 #screen{position:absolute;left:50%;top:4vh;transform:translateX(-50%);width:min(52vh,60vw);height:min(52vh,60vw);background:#fdf0d2;border:4px solid var(--ink);border-radius:14px;overflow:hidden;display:grid;place-items:center}
 #screen img{width:100%;height:100%;object-fit:cover;display:block}#msg{font-size:clamp(28px,6vh,60px);font-weight:700;line-height:1.15;text-align:center;padding:0 5%;margin:0}
+#fly{position:absolute;left:50%;top:30vh;height:44vh;transform:translate(-50%,-50%);z-index:5}
 #cap{position:absolute;top:57.5vh;left:0;right:0;text-align:center;margin:0;min-height:1.4em}#cap:not(:empty)::before{content:""}#cap span{background:var(--ink);color:#fff;font-weight:700;font-size:clamp(20px,3.4vh,32px);padding:4px 18px;border-radius:8px}
 #me{position:absolute;left:50%;bottom:-6px;height:35vh;transform:translateX(-50%)}#me.shake{animation:sh .12s linear infinite}#me.spit{height:40vh}@keyframes sh{0%{transform:translateX(calc(-50% - 4px))}50%{transform:translateX(calc(-50% + 4px))}}
 #burst{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:22vh;font-size:15vh;font-weight:700;color:var(--red);-webkit-text-stroke:2px var(--ink);text-shadow:0 0 0 #fff,0 0 18px #fff,0 0 18px #fff,0 0 30px #fff;animation:pop .25s}@keyframes pop{from{transform:scale(.3)}}

@@ -16,19 +16,25 @@ function noise(dur, f0, f1, vol = 0.4, at = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(f).connect(g).connect(c.destination); s.start(t);
 }
-const gagSounds = [
-  () => { tone('sawtooth', 110, 104, 0.35, 0.16); tone('sawtooth', 98, 70, 0.7, 0.16, 0.4); },
-  () => { for (let i = 0; i < 4; i++) tone('square', 1100, 900, 0.09, 0.07, i * 0.14); tone('triangle', 420, 300, 0.4, 0.2, 0.7); },
-  () => { tone('sine', 300, 1300, 0.5, 0.18); tone('sine', 1300, 200, 0.5, 0.18, 0.55); },
-  () => { tone('square', 330, 320, 0.18, 0.1); tone('square', 262, 255, 0.4, 0.1, 0.25); },
-  () => { for (const [i, f] of [392, 392, 523, 659].entries()) tone('triangle', f, f, 0.22, 0.2, i * 0.2); },
-  () => { for (const [i, f] of [523, 587, 659, 698, 784].entries()) tone('sine', f, f, 0.16, 0.16, i * 0.16); tone('sine', 784, 60, 0.7, 0.2, 0.95); },
-];
+// A lip-flap: a buzzy tone chopped at an uneven 20-40 Hz.
+function raspberry(dur, vol = 0.32) {
+  const c = ctx(), t = c.currentTime, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+  o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.setValueAtTime(0, t);
+  for (let x = 0; x < dur; x += 0.02 + Math.random() * 0.018) { const k = x / dur; o.frequency.setValueAtTime(150 - 70 * k + Math.random() * 45 + 30 * Math.sin(x * 9), t + x); g.gain.setValueAtTime(vol, t + x); g.gain.linearRampToValueAtTime(vol * 0.12, t + x + 0.017); }
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.03); o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+}
 module.exports = {
   wake: () => ctx().resume(),
-  gag: (i) => gagSounds[i % gagSounds.length](),
+  raspberry,
+  squeak: (i) => { tone('sine', 500 + i * 180, 900 + i * 260, 0.13, 0.22); tone('sine', 850 + i * 200, 700 + i * 200, 0.1, 0.14, 0.13); },
+  solemn: () => { for (const [i, f] of [392, 440, 494].entries()) { tone('triangle', f, f, 0.55, 0.14, i * 0.5); tone('triangle', f / 2, f / 2, 0.55, 0.1, i * 0.5); } },
+  rotor: (d) => { let x = 0, gap = 0.2; while (x < d) { noise(0.06, 300, 120, 0.8, x); x += gap; gap = Math.max(0.045, gap * 0.87); } tone('sawtooth', 60, 260, d, 0.08); },
+  engine: (d) => { tone('sawtooth', 120, 70, d, 0.14); tone('square', 420, 415, 0.12, 0.12, 0.15); tone('square', 420, 415, 0.25, 0.12, 0.33); },
+  backup: (n) => { for (let i = 0; i < n; i++) tone('square', 1000, 1000, 0.2, 0.08, i * 0.42); },
+  sting: (i) => { for (const f of [[98, 147], [98, 147], [92, 139, 185]][i]) tone('sawtooth', f, f, i === 2 ? 1.2 : 0.35, 0.18); noise(0.12, 200, 80, 0.8); },
   calm: () => tone('sine', 440, 440, 0.6, 0.05),              // the same soft note for every picture
   spit: () => { tone('sine', 180, 90, 0.12, 0.3); noise(0.9, 2600, 500, 0.7, 0.08); noise(0.5, 900, 300, 0.3, 0.5); },
+  gulp: () => { tone('sine', 420, 120, 0.16, 0.3); tone('sine', 300, 90, 0.2, 0.25, 0.14); },
   refill: () => { for (let i = 0; i < 7; i++) tone('sine', 260 + i * 60, 330 + i * 70, 0.09, 0.12, i * 0.11); },
   cheer: () => { for (const [i, f] of [523, 659, 784, 1047].entries()) tone('triangle', f, f, 0.3, 0.2, i * 0.13); },
   dark: () => { noise(0.25, 200, 60, 1.2); tone('sine', 90, 34, 1.4, 0.6); },

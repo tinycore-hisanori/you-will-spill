@@ -43,6 +43,17 @@ function run(target, drop) {
   return A.oddOneOut(s.pulse, s.breath, ev, items).guess;
 }
 test('finds a planted reaction', () => { for (const it of items) assert.equal(run(it, 6), it); });
+test('the short game timing still finds a planted reaction', () => {
+  let ok = 0;
+  for (const target of items) {
+    const ev = []; let t = 8;
+    for (let r = 0; r < 2; r++) { t += 3; for (const item of [...items].sort(() => rnd())) { ev.push({ round: r, item, t }); t += 4.6; } }
+    const s = synth({ T: t + 8, react: [], drop: 0 }), e0 = ev.filter((e) => e.item === target);
+    for (const p of s.breath) if (e0.some((e) => p.t > e.t + 0.5 && p.t < e.t + 4.6)) p.v *= 0.4;
+    if (A.oddOneOut(s.pulse, s.breath, ev, items, { pre: 2.5, post: 4.6, minRounds: 1 }).guess === target) ok++;
+  }
+  assert.ok(ok >= 4, String(ok));
+});
 test('with no reaction, no item is favoured', () => {
   const c = {}; for (let i = 0; i < 60; i++) { const g = run('c', 0); c[g] = (c[g] || 0) + 1; }
   assert.ok(Math.max(...Object.values(c)) <= 24, JSON.stringify(c));

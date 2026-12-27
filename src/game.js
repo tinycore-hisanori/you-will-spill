@@ -1,12 +1,13 @@
 'use strict';
 const A = require('./analysis');
 const FX = require('./sound');
+const { GAGS, reset } = require('./gags');
 const { T } = require('./text');
 const { S, now, cleanKey, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
 const ITEMS = ['pudding', 'crown', 'key', 'tuna', 'violin'];
 const COLOR = { pudding: '#e0a21b', crown: '#b3261e', key: '#6b8e23', tuna: '#2a6fb0', violin: '#8e44ad' };
-const ROUNDS = 3, SHOW = 4, GAP = 5.2, GAG = 5;
+const PUFF = 0.9, GAG = 4, REST = 4.6, PRE = 2.5, POST = 4.6;   // seconds; cheeks are full only for PUFF + GAG
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* optional */ } } };
 
 let info, sdk, lang = store.get('lang', 'en'), t = T[lang], code = -1, run = null, cancelled = false;
@@ -34,7 +35,7 @@ const alive = () => S.pulse.length > 30 && now() - S.pulse.at(-1).t < 6;
 function hint() {
   const ok = code === 0 && alive();
   $('status').textContent = ok || code < 0 ? (ok ? '' : t.wait) : code === 0 ? t.wait : t.hint[code] || t.hint.other;
-  $('stolen').disabled = !(ok && run && now() - run.opened > 4);
+  $('stolen').disabled = !(ok && run && now() - run.opened > 1.5);
   $('warn').hidden = code <= 0; $('warn').textContent = code > 0 ? t.hint[code] || t.hint.other : '';
 }
 
@@ -60,7 +61,7 @@ function frame() {
   if (run?.armed !== undefined && !$('pMilk').hidden) {
     const last = S.smile.slice(-8).map((p) => p.v), peak = last.length ? Math.max(...last) : 0;
     $('bar').style.width = Math.min(100, peak / A.SMILE_LINE * 100) + '%';
-    if (run.armed && !run.spitting) { setFace(peak > 1.5 ? 'strain' : 'full'); if (A.firstSmile(S.smile, run.since, Infinity) != null) spill(); }
+    if (run.armed && !run.spitting) { if (face !== 'calm') setFace(peak > 1.5 ? 'strain' : 'full'); if (A.firstSmile(S.smile, run.since, Infinity) != null) spill(); }
   }
   requestAnimationFrame(frame);
 }
@@ -68,10 +69,9 @@ async function spill() {
   run.spitting = true; run.spills.push(now()); $('count').textContent = run.spills.length;
   FX.spit(); setFace('spit'); $('burst').textContent = t.spilled; $('burst').hidden = false;
   try {
-    await sleep(1.8); $('burst').hidden = true; FX.refill(); setFace('calm'); await sleep(1);
-    const until = now() + 4; while (now() < until && Math.max(0, ...S.smile.slice(-15).map((p) => p.v)) > 3) await sleep(0.1);   // let the laugh finish
+    await sleep(1.5);
   } catch { /* stopped */ }
-  $('burst').hidden = true; setFace('full'); run.since = now(); run.spitting = false;
+  $('burst').hidden = true; run.armed = false; run.spitting = false;
 }
 
 // ---- the game ----
@@ -80,43 +80,54 @@ function steal() {
   $('live').hidden = !store.get('live', false); show('pSteal'); hint();
 }
 const say = (m) => { $('pic').hidden = true; $('msg').hidden = false; $('msg').textContent = m; };
-const picture = (n, cap) => { $('pic').src = img(n); $('pic').hidden = false; $('msg').hidden = true; $('cap').innerHTML = ''; if (cap) { const s = document.createElement('span'); s.textContent = cap; $('cap').append(s); } };
+const caption = (c) => { const s = document.createElement('span'); s.textContent = c; $('cap').replaceChildren(...(c ? [s] : [])); };
+const picture = (n, cap) => { $('pic').src = img(n); $('pic').hidden = false; $('msg').hidden = true; caption(cap); };
+let cues = [];
+function clearJoke() { cues.forEach(clearTimeout); cues = []; reset($('pic'), $('fly')); $('fly').hidden = true; $('pic').style.transformOrigin = ''; }
+function joke(i) {
+  clearJoke();
+  // A laugh ends the joke at once, so no later cue may draw over the spill.
+  GAGS[i]({ pic: $('pic'), fly: $('fly'), img, caption, show: picture, at: (s, f) => cues.push(setTimeout(() => { if (run.armed && !run.spitting && !cancelled) f(); }, s * 1000)) }, t.gags);
+}
 async function milk() {
   FX.wake(); $('count').textContent = '0'; $('bar').style.width = '0'; $('cap').textContent = ''; setFace('calm'); show('pMilk');
   try {
-    run.from = now(); say(t.ready); $('cap').innerHTML = ''; const c = document.createElement('span'); c.textContent = t.readyP; $('cap').append(c);
-    await sleep(2.5); FX.refill(); setFace('full'); await sleep(3); say(t.go); await sleep(2);
-    run.since = now(); run.armed = true;
-    const gags = shuffle([0, 1, 2, 3, 4, 5]); let prev = null;
-    for (let r = 0; r < ROUNDS; r++) {
-      for (const g of [gags[r * 2], gags[r * 2 + 1]]) { picture('gag' + g, t.gags[g]); FX.gag(g);
-        if (info.demo && r === 1 && g === gags[2]) setTimeout(() => { sdk.smile = 60; setTimeout(() => { sdk.smile = 0; }, 1200); }, 1500);
-        await sleep(GAG); }
-      let order; do order = shuffle(ITEMS); while (order[0] === prev); prev = order[4];
-      const calm = shuffle(t.rest.map((_, i) => i));
-      for (const [k, item] of ['apple', ...order].entries()) {   // the apple soaks up the laugh before it, so it is not scored
-        picture(item, t.rest[calm[k]]); FX.calm(); const at = now();
-        if (item !== 'apple') run.events.push({ round: r, item, t: at });
-        if (info.demo && item === info.demoItem) sdk.react = at;
-        await sleep(SHOW); say(t.hold); await sleep(GAP + Math.random() * 0.6);
+    run.from = now(); run.armed = false; say(t.ready); caption(t.readyP); await sleep(3);
+    // Everyone needs to breathe: one joke with full cheeks, then a rest. The five things appear only in the rests.
+    const gags = shuffle([...GAGS.keys()]), first = shuffle(ITEMS);
+    let second; do second = shuffle(ITEMS); while (second[0] === first[4]);
+    const queue = [...first.map((item) => ({ round: 0, item })), ...second.map((item) => ({ round: 1, item }))], calm = shuffle([...t.rest.keys(), ...t.rest.keys()]);
+    for (let k = 0; k < 5; k++) {
+      say(t.puff); caption(''); FX.refill(); setFace('full'); await sleep(PUFF);
+      run.since = now(); run.armed = true; joke(gags[k]);
+      if (info.demo && k === 1) { setTimeout(() => { sdk.smile = 60; }, 1000); setTimeout(() => { sdk.smile = 0; }, 2000); }
+      await sleep(GAG); clearJoke();
+      if (!run.spitting) { say(t.gulp); caption(''); setFace('calm'); FX.gulp(); await sleep(0.8); }   // a late laugh still counts here
+      while (run.spitting) await sleep(0.05);
+      run.armed = false; setFace('calm');
+      for (const e of queue.splice(0, 2)) {
+        picture(e.item, t.rest[calm.pop()]); FX.calm(); e.t = now(); run.events.push(e);
+        if (info.demo && e.item === info.demoItem) { sdk.react = e.t; sdk.reactFor = POST; }
+        await sleep(REST);
       }
     }
     run.armed = false; $('cap').textContent = ''; const n = run.spills.length;
-    say(n ? t.some(n) : t.clean); setFace(n ? 'calm' : 'proud'); FX.cheer(); await sleep(3); say(t.over); await sleep(1.5);
+    say(n ? t.some(n) : t.clean); setFace(n ? 'calm' : 'proud'); FX.cheer(); await sleep(1.8);
     room();
-  } catch (e) { if (e.message !== 'cancelled') console.error(e); steal(); }
+  } catch (e) { clearJoke(); if (e.message !== 'cancelled') console.error(e); steal(); }
 }
 function judge() {
   // A picture seen near a spill says nothing about guilt, so it is dropped.
-  const dirty = (e) => run.spills.some((x) => x > e.t - 5 && x < e.t + 9);
+  const dirty = (e) => run.spills.some((x) => x > e.t - PRE && x < e.t + POST) || A.firstSmile(S.smile, e.t, e.t + POST) != null;
   const ev = run.events.filter((e) => !dirty(e));
-  run.result = A.oddOneOut(S.pulse, S.breath, ev, ITEMS); run.dropped = run.events.length - ev.length;
+  run.result = A.oddOneOut(S.pulse, S.breath, ev, ITEMS, { pre: PRE, post: POST, minRounds: 1 }); run.dropped = run.events.length - ev.length;
 }
 
 // ---- the interrogation ----
 const speak = (text) => new Promise((ok) => {
   const p = $('line'); p.textContent = ''; $('next').hidden = true; let i = 0;
-  const h = setInterval(() => { p.textContent = text.slice(0, ++i); if (i % 2 && text[i - 1] !== ' ') FX.blip(); if (i >= text.length) { clearInterval(h); ok(); } }, lang === 'ja' ? 60 : 32);
+  const skip = () => { i = text.length - 1; }; $('pRoom').addEventListener('click', skip, { once: true });
+  const h = setInterval(() => { p.textContent = text.slice(0, ++i); if (i % 2 && text[i - 1] !== ' ') FX.blip(); if (i >= text.length) { clearInterval(h); $('pRoom').removeEventListener('click', skip); ok(); } }, lang === 'ja' ? 60 : 32);
 });
 const press = () => new Promise((ok) => {
   $('next').hidden = false;
@@ -127,10 +138,10 @@ const choose = (opts) => new Promise((ok) => {
   $('choice').replaceChildren(...opts.map(([v, label]) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { $('choice').replaceChildren(); ok(v); }; return b; }));
 });
 async function room() {
-  $('live').hidden = true; $('black').classList.add('on'); FX.dark(); await sleep(1.6); judge();
-  $('next').hidden = true; $('room').src = img('room'); $('line').textContent = ''; $('choice').replaceChildren(); show('pRoom'); $('black').classList.remove('on'); await sleep(0.9);
+  $('live').hidden = true; $('black').classList.add('on'); FX.dark(); await sleep(1); judge();
+  $('next').hidden = true; $('room').src = img('room'); $('line').textContent = ''; $('choice').replaceChildren(); show('pRoom'); $('black').classList.remove('on'); await sleep(0.4);
   const guess = run.result.guess, pick = () => choose(ITEMS.map((i) => [i, t.items[i]]));
-  for (const l of t.lines.slice(0, guess ? 4 : 3)) { await speak(l); await press(); }
+  for (const l of t.lines) { await speak(l); await press(); }
   if (guess) {
     FX.accuse(); await speak(t.accuse(t.items[guess]));
     if (await choose([[1, t.yes], [0, t.no]])) { run.truth = guess; FX.cheer(); await speak(t.solved); }
@@ -147,7 +158,7 @@ function evidence() {
   $('record').textContent = run.record.n ? t.record(run.record.hit, run.record.n) : '';
   const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 14, b = run.events.at(-1).t + 10, X = (s) => (s - a) / (b - a) * W;
   g.clearRect(0, 0, W, H);
-  for (const e of run.events) { g.globalAlpha = 0.28; g.fillStyle = COLOR[e.item]; g.fillRect(X(e.t), 0, X(e.t + 9) - X(e.t), H); g.globalAlpha = 1; const h = e.item === run.truth ? 16 : 5; g.fillRect(X(e.t), H - h, X(e.t + 9) - X(e.t), h); }
+  for (const e of run.events) { g.globalAlpha = 0.28; g.fillStyle = COLOR[e.item]; g.fillRect(X(e.t), 0, X(e.t + POST) - X(e.t), H); g.globalAlpha = 1; const h = e.item === run.truth ? 16 : 5; g.fillRect(X(e.t), H - h, X(e.t + POST) - X(e.t), h); }
   const w = A.slice(S.breath, a, b); if (w.length < 2) return;
   let lo = Infinity, hi = -Infinity; for (const p of w) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
   g.beginPath(); g.strokeStyle = '#17130f'; g.lineWidth = 1.5; w.forEach((p, i) => { const y = H - 22 - (p.v - lo) / (hi - lo || 1) * (H - 30); if (i && p.t - w[i - 1].t < 0.5) g.lineTo(X(p.t), y); else g.moveTo(X(p.t), y); }); g.stroke();
