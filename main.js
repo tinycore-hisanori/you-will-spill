@@ -1,7 +1,18 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
 const { app, BrowserWindow, session, ipcMain, safeStorage, shell } = require('electron');
+
+const arg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || '';
+// After a restart, wait for the old process to go so both never share one profile.
+for (let pid = Number(arg('after')), i = 0; pid && i < 100; i++) {
+  try { process.kill(pid, 0); } catch { break; }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+}
+// The SDK can block for a long time while winding down (seen after a rejected
+// key), so leaving never waits for it. Files are written synchronously before this.
+function hardExit() { session.defaultSession.flushStorageData(); setTimeout(() => process.kill(process.pid, 'SIGKILL'), 200); }
 
 const DEMO = process.argv.includes('--demo');
 const DATA = path.join(__dirname, 'data');
@@ -23,7 +34,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'));
 }
 
-ipcMain.handle('lab:info', () => ({ demo: DEMO, version: app.getVersion() }));
+ipcMain.handle('lab:info', () => ({ demo: DEMO, version: app.getVersion(), lastError: arg('err') }));
 ipcMain.handle('lab:loadKey', () => {
   try { return safeStorage.decryptString(fs.readFileSync(keyFile())); } catch { return ''; }
 });
@@ -40,6 +51,12 @@ ipcMain.handle('lab:save', (_e, name, text) => {
   fs.writeFileSync(p, text, 'utf8');
   return p;
 });
+ipcMain.handle('lab:restart', (_e, code) => {
+  const args = process.argv.slice(1).filter((a) => !/^--(after|err)=/.test(a));
+  args.push(`--after=${process.pid}`); if (Number.isInteger(code)) args.push(`--err=${code}`);
+  spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: process.cwd() }).unref();
+  hardExit();
+});
 ipcMain.handle('lab:openData', () => { fs.mkdirSync(DATA, { recursive: true }); return shell.openPath(DATA); });
 
 app.whenReady().then(() => {
@@ -50,4 +67,4 @@ app.whenReady().then(() => {
   });
   createWindow();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', hardExit);

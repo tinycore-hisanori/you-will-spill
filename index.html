@@ -13,7 +13,10 @@
   </ul>
   <div id="keyrow"><label for="key">Presage の APIキー</label>
     <input id="key" type="password" autocomplete="off" spellcheck="false">
+    <span id="keyinfo"></span>
+    <label class="inline"><input type="checkbox" id="showkey"> 貼ったキーを表示して確かめる</label>
     <label class="inline"><input type="checkbox" id="remember"> このPCに暗号化して覚える</label></div>
+  <p id="keyerr" class="hint err" role="alert" hidden></p>
   <button id="agree" class="main">同意して測定を始める</button>
 </section>
 <section id="lab" class="page" hidden>
@@ -30,7 +33,7 @@
     <button id="tFace">テスト2　頬ふくらませ（約40秒）</button>
     <button id="tItem">テスト3　盗んだ物当て（約3分半）</button>
     <button id="folder" class="quiet">保存フォルダを開く</button>
-    <button id="stop" class="quiet">測定をやめる</button>
+    <button id="stop" class="quiet">測定をやめる（最初の画面へ）</button>
   </div>
   <div id="result"></div>
 </section>

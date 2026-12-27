@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('lab', {
   saveKey: (k) => ipcRenderer.invoke('lab:saveKey', k),
   forgetKey: () => ipcRenderer.invoke('lab:forgetKey'),
   save: (name, text) => ipcRenderer.invoke('lab:save', name, text),
+  restart: (code) => ipcRenderer.invoke('lab:restart', code),
   openData: () => ipcRenderer.invoke('lab:openData'),
 });

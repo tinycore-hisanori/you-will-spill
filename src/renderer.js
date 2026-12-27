@@ -11,7 +11,7 @@ const HINTS = { 0: '測れています。', 1: '顔が見つかりません。�
   3: '顔を左右の中央に合わせてください。', 5: '暗すぎます。顔に光を当ててください。', 6: '明るすぎます。', 7: '胸が映っていません。少し離れてください。',
   10: 'カメラの調整中です。', 11: 'カメラのコマ数が足りません。部屋を明るくしてください。', 12: '動きすぎです。じっとしてください。',
   13: '近すぎます。少し離れてください。', 14: '遠すぎます。少し近づいてください。', 15: '顔が上すぎます。', 16: '顔が下すぎます。', 17: '顔をカメラにまっすぐ向けてください。' };
-const ERRORS = { 2: 'APIキーが通りませんでした。キーを確認してください。', 4: '利用枠を使い切りました。', 5: 'ネットワークにつながりません。', 7: 'カメラを使えません。ほかのアプリが使っていないか確認してください。', 13: 'このキーでは使えない信号があります。' };
+const ERRORS = { 2: 'このAPIキーは通りませんでした。Presageのページでキーをもう一度コピーし、貼り直してください。', 4: '利用枠を使い切りました。', 5: 'ネットワークにつながりません。', 7: 'カメラを使えません。ほかのアプリが使っていないか確認してください。', 13: 'このキーでは使えない信号があります。' };
 
 let info, sdk, failed = false, busy = false, cancelled = false, stream = null;
 const S = { pulse: [], pulseConf: [], bpm: [], breath: [], breathConf: [], smile: [], valid: [], lag: [] };
@@ -56,11 +56,15 @@ function paint() {
   requestAnimationFrame(paint);
 }
 
+// Pasted keys often carry spaces, line breaks or quotes.
+const cleanKey = () => $('key').value.replace(/[\s"'`\u200b\ufeff]/g, '');
+function keyInfo() { const k = cleanKey(); $('keyinfo').textContent = k ? `${k.length} 文字` : ''; }
 async function start() {
-  const key = $('key').value.trim();
-  if (!info.demo && !key) { $('key').focus(); return; }
-  $('agree').disabled = true;
-  if (!info.demo) { if ($('remember').checked) await window.lab.saveKey(key); else await window.lab.forgetKey(); }
+  const key = cleanKey();
+  if (!info.demo && !key) { $('keyerr').textContent = 'APIキーを貼ってください。'; $('keyerr').hidden = false; $('key').focus(); return; }
+  $('agree').disabled = true; $('keyerr').hidden = true;
+  if (!info.demo && !$('remember').checked) await window.lab.forgetKey();
+  let keyOk = false;
   for (const k in S) S[k].length = 0;
   if (info.demo) sdk = new DemoSource();
   else {
@@ -75,15 +79,17 @@ async function start() {
     $('hint').textContent = HINTS[code] || `調整してください（コード ${code}）`; $('hint').className = 'hint' + (code === 0 ? ' ok' : '');
   });
   sdk.on('processingStatus', () => {});
-  sdk.on('error', (code, msg) => { if (failed) return; $('hint').textContent = `${ERRORS[code] || '測定が止まりました。'}「測定をやめる」を押すと最初に戻ります。（${code}: ${msg}）`; $('hint').className = 'hint err'; failed = true; cancelled = true; sdk.stop().catch(() => {}); });
-  sdk.on('metrics', (buf) => { try { onMetrics(info.demo ? buf : decodeMetrics(buf)); } catch (e) { console.error(e); } });
+  sdk.on('error', async (code, msg) => {
+    if (failed) return;
+    failed = true; cancelled = true; console.error('SDK error', code, msg);
+    if (code === 2) await window.lab.forgetKey();
+    window.lab.restart(code);
+  });
+  sdk.on('metrics', (buf) => { if (!keyOk) { keyOk = true; if (!info.demo && $('remember').checked) window.lab.saveKey(key); } try { onMetrics(info.demo ? buf : decodeMetrics(buf)); } catch (e) { console.error(e); } });
   $('consent').hidden = true; $('lab').hidden = false; $('hint').textContent = '準備中…'; $('hint').className = 'hint'; $('result').innerHTML = '';
   try { await sdk.start(); } catch (e) { $('hint').textContent = `始められませんでした：${e.message}`; $('hint').className = 'hint err'; }
 }
-async function stop() {
-  try { await sdk.stop(); } catch { /* already stopped */ }
-  location.reload();                                         // a fresh page gives the SDK a fresh bridge
-}
+const stop = () => window.lab.restart();
 
 const sleep = (s) => new Promise((ok, no) => {
   const end = now() + s;
@@ -187,6 +193,12 @@ async function testItem() {
   info = await window.lab.info();
   $('ver').textContent = 'v' + info.version; if (info.demo) { $('mode').textContent = '模擬信号で動作中（実測ではありません）'; $('keyrow').hidden = true; }
   else { const k = await window.lab.loadKey(); if (k) { $('key').value = k; $('remember').checked = true; } }
+  if (info.lastError) {
+    $('keyerr').textContent = `${ERRORS[info.lastError] || '測定が止まりました。もう一度始めてください。'}（コード ${info.lastError}）`;
+    $('keyerr').hidden = false; $('remember').checked = true; $('key').focus();
+  }
+  keyInfo(); $('key').oninput = keyInfo; $('key').onkeydown = (e) => { if (e.key === 'Enter') start(); };
+  $('showkey').onchange = (e) => { $('key').type = e.target.checked ? 'text' : 'password'; };
   $('agree').onclick = start; $('stop').onclick = stop; $('cancel').onclick = () => { cancelled = true; };
   $('folder').onclick = () => window.lab.openData();
   $('showcam').onchange = (e) => { $('cam').hidden = !e.target.checked; };
