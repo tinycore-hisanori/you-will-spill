@@ -1,0 +1,43 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const A = require('../src/analysis');
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+function synth({ T = 190, bpm = 72, noise = 0.3, react = [], drop = 0 }) {
+  const pulse = [], breath = []; let ph = 0;
+  for (let t = 0; t < T; t += 1 / 30) {
+    const r = react.some((e) => t > e + 1 && t < e + 9);
+    ph += (bpm - (r ? drop : 0)) / 60 / 30; const p = ph % 1, b = Math.sin(2 * Math.PI * 0.25 * t) * (r && drop ? 0.6 : 1);
+    pulse.push({ t, v: Math.exp(-((p - 0.25) ** 2) / 0.012) + 0.35 * Math.exp(-((p - 0.55) ** 2) / 0.01) + 0.5 * b + noise * rnd() });
+    breath.push({ t, v: b + 0.05 * rnd() });
+  }
+  return { pulse, breath };
+}
+test('beat intervals match known heart rates', () => {
+  for (const bpm of [52, 72, 95, 120]) {
+    const { pulse } = synth({ T: 30, bpm });
+    const got = 60 / A.mean(A.intervals(A.beats(pulse, 2, 28)).map((x) => x.v));
+    assert.ok(Math.abs(got - bpm) < 1.5, `${bpm} -> ${got}`);
+  }
+});
+test('regularity separates pulse from noise', () => {
+  const { pulse } = synth({ T: 12, noise: 0.1 });
+  const n = pulse.map((p) => ({ t: p.t, v: rnd() }));
+  assert.ok(A.regularity(pulse, 1, 11) > 0.8); assert.ok(A.regularity(n, 1, 11) < 0.5);
+});
+test('missing data is refused, not invented', () => {
+  const { pulse } = synth({ T: 20 });
+  assert.deepEqual(A.beats(pulse.filter((p) => p.t < 8 || p.t > 11), 2, 18), []);
+  assert.equal(A.regularity([], 0, 5), null);
+});
+const items = ['a', 'b', 'c', 'd', 'e'];
+function run(target, drop) {
+  const ev = []; let t = 8;
+  for (let r = 0; r < 3; r++) { const o = [...items].sort(() => rnd()); for (const item of o) { ev.push({ round: r, item, t }); t += 11; } t += 11; }
+  const s = synth({ T: t + 12, react: ev.filter((e) => e.item === target).map((e) => e.t), drop });
+  return A.oddOneOut(s.pulse, s.breath, ev, items).guess;
+}
+test('finds a planted reaction', () => { for (const it of items) assert.equal(run(it, 6), it); });
+test('with no reaction, no item is favoured', () => {
+  const c = {}; for (let i = 0; i < 60; i++) { const g = run('c', 0); c[g] = (c[g] || 0) + 1; }
+  assert.ok(Math.max(...Object.values(c)) <= 24, JSON.stringify(c));
+});

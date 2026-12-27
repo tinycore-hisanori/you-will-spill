@@ -1,0 +1,15 @@
+{
+  "name": "you-will-spill",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Signal test bench for a camera-based party game (Presage SmartSpectra SDK)",
+  "main": "main.js",
+  "scripts": {
+    "build": "esbuild src/renderer.js --bundle --outfile=dist/renderer.js --platform=browser --format=iife --log-level=warning && esbuild src/preload.js --bundle --outfile=dist/preload.js --platform=node --external:electron --log-level=warning",
+    "start": "npm run build && electron .",
+    "demo": "npm run build && electron . --demo",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": { "@smartspectra/node-sdk": "3.5.0" },
+  "devDependencies": { "electron": "43.8.1", "esbuild": "^0.25.0" }
+}
