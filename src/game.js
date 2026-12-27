@@ -1,0 +1,182 @@
+'use strict';
+const A = require('./analysis');
+const FX = require('./sound');
+const { T } = require('./text');
+const { S, now, cleanKey, openSource, saveRun } = require('./signals');
+const $ = (id) => document.getElementById(id);
+const ITEMS = ['pudding', 'crown', 'key', 'tuna', 'violin'];
+const COLOR = { pudding: '#e0a21b', crown: '#b3261e', key: '#6b8e23', tuna: '#2a6fb0', violin: '#8e44ad' };
+const ROUNDS = 3, SHOW = 4, GAP = 5.2, GAG = 5;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* optional */ } } };
+
+let info, sdk, lang = store.get('lang', 'en'), t = T[lang], code = -1, run = null, cancelled = false;
+const img = (n) => `assets/${n}.webp`;
+const show = (id) => { for (const p of document.querySelectorAll('main')) p.hidden = p.id !== id; window.scrollTo(0, 0); };
+const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const sleep = (s) => new Promise((ok, no) => {
+  const end = now() + s, h = setInterval(() => {
+    if (cancelled) { clearInterval(h); no(new Error('cancelled')); } else if (now() >= end) { clearInterval(h); ok(); }
+  }, 30);
+});
+
+function language() {
+  t = T[lang]; document.documentElement.lang = lang; document.title = t.title;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t[e.dataset.t];
+  $('consent').innerHTML = t.consent.map((x) => `<li>${x}</li>`).join('');
+  $('shelf').innerHTML = ITEMS.map((i) => `<div><img src="${img(i)}" alt="">${t.items[i]}</div>`).join('');
+  $('lang').textContent = lang === 'en' ? '日本語' : 'English';
+  $('sim').textContent = t.simulated; keyInfo(); hint();
+  if (info?.lastError) { $('err').textContent = t.err[info.lastError] || t.err.other; $('err').hidden = false; }
+  if (run?.result && !$('pFile').hidden) evidence();
+}
+function keyInfo() { const k = cleanKey($('key').value); $('keyinfo').textContent = k ? t.chars(k.length) : ''; }
+const alive = () => S.pulse.length > 30 && now() - S.pulse.at(-1).t < 6;
+function hint() {
+  const ok = code === 0 && alive();
+  $('status').textContent = ok || code < 0 ? (ok ? '' : t.wait) : code === 0 ? t.wait : t.hint[code] || t.hint.other;
+  $('stolen').disabled = !(ok && run && now() - run.opened > 4);
+  $('warn').hidden = code <= 0; $('warn').textContent = code > 0 ? t.hint[code] || t.hint.other : '';
+}
+
+// ---- live drawing ----
+function draw(cv, s, span, color) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = now() - span;
+  g.clearRect(0, 0, W, H);
+  let i = s.length; while (i > 0 && s[i - 1].t > t0) i--;
+  const w = s.slice(i); if (w.length < 2) return;
+  let lo = Infinity, hi = -Infinity; for (const p of w) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+  g.beginPath(); g.lineWidth = 2; g.strokeStyle = color;
+  w.forEach((p, n) => { const x = (p.t - t0) / span * W, y = H - 4 - (p.v - lo) / (hi - lo || 1) * (H - 8); if (n && p.t - w[n - 1].t < 0.5) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.stroke();
+}
+let face = '';
+const setFace = (f) => { if (face !== f) { face = f; $('me').src = img('ojisan-' + f); $('me').className = f === 'strain' ? 'shake' : f === 'spit' ? 'spit' : ''; } };
+function frame() {
+  hint();
+  if (!$('live').hidden) {
+    draw($('cb'), S.breath, 20, '#ffd25a'); draw($('cp'), S.pulse, 10, '#ff8f80');
+    const b = S.breathConf.at(-1), p = S.bpm.at(-1); $('lb').textContent = b ? `${b.v.toFixed(0)}/min` : '…'; $('lp').textContent = p ? `${p.v.toFixed(0)} bpm · ${p.c.toFixed(0)}%` : '…';
+  }
+  if (run?.armed !== undefined && !$('pMilk').hidden) {
+    const last = S.smile.slice(-8).map((p) => p.v), peak = last.length ? Math.max(...last) : 0;
+    $('bar').style.width = Math.min(100, peak / A.SMILE_LINE * 100) + '%';
+    if (run.armed && !run.spitting) { setFace(peak > 1.5 ? 'strain' : 'full'); if (A.firstSmile(S.smile, run.since, Infinity) != null) spill(); }
+  }
+  requestAnimationFrame(frame);
+}
+async function spill() {
+  run.spitting = true; run.spills.push(now()); $('count').textContent = run.spills.length;
+  FX.spit(); setFace('spit'); $('burst').textContent = t.spilled; $('burst').hidden = false;
+  try {
+    await sleep(1.8); $('burst').hidden = true; FX.refill(); setFace('calm'); await sleep(1);
+    const until = now() + 4; while (now() < until && Math.max(0, ...S.smile.slice(-15).map((p) => p.v)) > 3) await sleep(0.1);   // let the laugh finish
+  } catch { /* stopped */ }
+  $('burst').hidden = true; setFace('full'); run.since = now(); run.spitting = false;
+}
+
+// ---- the game ----
+function steal() {
+  cancelled = false; run = { opened: now(), spills: [], events: [], spitting: false, armed: undefined };
+  $('live').hidden = !store.get('live', false); show('pSteal'); hint();
+}
+const say = (m) => { $('pic').hidden = true; $('msg').hidden = false; $('msg').textContent = m; };
+const picture = (n, cap) => { $('pic').src = img(n); $('pic').hidden = false; $('msg').hidden = true; $('cap').innerHTML = ''; if (cap) { const s = document.createElement('span'); s.textContent = cap; $('cap').append(s); } };
+async function milk() {
+  FX.wake(); $('count').textContent = '0'; $('bar').style.width = '0'; $('cap').textContent = ''; setFace('calm'); show('pMilk');
+  try {
+    run.from = now(); say(t.ready); $('cap').innerHTML = ''; const c = document.createElement('span'); c.textContent = t.readyP; $('cap').append(c);
+    await sleep(2.5); FX.refill(); setFace('full'); await sleep(3); say(t.go); await sleep(2);
+    run.since = now(); run.armed = true;
+    const gags = shuffle([0, 1, 2, 3, 4, 5]); let prev = null;
+    for (let r = 0; r < ROUNDS; r++) {
+      for (const g of [gags[r * 2], gags[r * 2 + 1]]) { picture('gag' + g, t.gags[g]); FX.gag(g);
+        if (info.demo && r === 1 && g === gags[2]) setTimeout(() => { sdk.smile = 60; setTimeout(() => { sdk.smile = 0; }, 1200); }, 1500);
+        await sleep(GAG); }
+      let order; do order = shuffle(ITEMS); while (order[0] === prev); prev = order[4];
+      const calm = shuffle(t.rest.map((_, i) => i));
+      for (const [k, item] of ['apple', ...order].entries()) {   // the apple soaks up the laugh before it, so it is not scored
+        picture(item, t.rest[calm[k]]); FX.calm(); const at = now();
+        if (item !== 'apple') run.events.push({ round: r, item, t: at });
+        if (info.demo && item === info.demoItem) sdk.react = at;
+        await sleep(SHOW); say(t.hold); await sleep(GAP + Math.random() * 0.6);
+      }
+    }
+    run.armed = false; $('cap').textContent = ''; const n = run.spills.length;
+    say(n ? t.some(n) : t.clean); setFace(n ? 'calm' : 'proud'); FX.cheer(); await sleep(3); say(t.over); await sleep(1.5);
+    room();
+  } catch (e) { if (e.message !== 'cancelled') console.error(e); steal(); }
+}
+function judge() {
+  // A picture seen near a spill says nothing about guilt, so it is dropped.
+  const dirty = (e) => run.spills.some((x) => x > e.t - 5 && x < e.t + 9);
+  const ev = run.events.filter((e) => !dirty(e));
+  run.result = A.oddOneOut(S.pulse, S.breath, ev, ITEMS); run.dropped = run.events.length - ev.length;
+}
+
+// ---- the interrogation ----
+const speak = (text) => new Promise((ok) => {
+  const p = $('line'); p.textContent = ''; $('next').hidden = true; let i = 0;
+  const h = setInterval(() => { p.textContent = text.slice(0, ++i); if (i % 2 && text[i - 1] !== ' ') FX.blip(); if (i >= text.length) { clearInterval(h); ok(); } }, lang === 'ja' ? 60 : 32);
+});
+const press = () => new Promise((ok) => {
+  $('next').hidden = false;
+  const go = (e) => { if (e.type === 'keydown' && ![' ', 'Enter'].includes(e.key)) return; if (e.target.closest?.('button')) return; e.preventDefault(); $('pRoom').removeEventListener('click', go); document.removeEventListener('keydown', go); $('next').hidden = true; ok(); };
+  $('pRoom').addEventListener('click', go); document.addEventListener('keydown', go);
+});
+const choose = (opts) => new Promise((ok) => {
+  $('choice').replaceChildren(...opts.map(([v, label]) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { $('choice').replaceChildren(); ok(v); }; return b; }));
+});
+async function room() {
+  $('live').hidden = true; $('black').classList.add('on'); FX.dark(); await sleep(1.6); judge();
+  $('next').hidden = true; $('room').src = img('room'); $('line').textContent = ''; $('choice').replaceChildren(); show('pRoom'); $('black').classList.remove('on'); await sleep(0.9);
+  const guess = run.result.guess, pick = () => choose(ITEMS.map((i) => [i, t.items[i]]));
+  for (const l of t.lines.slice(0, guess ? 4 : 3)) { await speak(l); await press(); }
+  if (guess) {
+    FX.accuse(); await speak(t.accuse(t.items[guess]));
+    if (await choose([[1, t.yes], [0, t.no]])) { run.truth = guess; FX.cheer(); await speak(t.solved); }
+    else { await speak(t.which); run.truth = await choose(ITEMS.filter((i) => i !== guess).map((i) => [i, t.items[i]])); $('room').src = img('room-wrong'); FX.sad(); await speak(t.wrong(t.items[run.truth])); }
+  } else { await speak(t.blind); await press(); await speak(t.blind2); run.truth = await pick(); $('room').src = img('room-wrong'); FX.sad(); await speak(t.none(t.items[run.truth])); }
+  await press();
+  const k = info.demo ? 'record-demo' : 'record', rec = store.get(k, { n: 0, hit: 0 });
+  if (guess) { rec.n++; if (guess === run.truth) rec.hit++; store.set(k, rec); }
+  run.record = rec; run.savedId = null; $('saved').textContent = ''; $('save').disabled = false; show('pFile'); evidence();
+}
+function evidence() {
+  const R = run.result, top = Math.max(0.01, ...R.table.map((x) => x.score || 0)), z = (v, n) => (v == null ? t.noread : `${v > 0 ? '+' : ''}${v.toFixed(1)} (${t.rounds(n)})`);
+  $('rows').innerHTML = [...R.table].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((x) => `<div class="r ${x.item === R.guess ? 'hit' : ''}"><img src="${img(x.item)}" alt=""><div><b>${t.items[x.item]}</b><br>${x.item === R.guess ? `<em>${t.said}</em>` : ''}${x.item === run.truth ? `<em class="t">${t.took}</em>` : ''}</div><div class="b"><i style="width:${(x.score || 0) / top * 100}%"></i></div><small>${t.beat} ${z(x.ibi, x.ibiN)}<br>${t.br} ${z(x.breath, x.breathN)}</small></div>`).join('');
+  $('record').textContent = run.record.n ? t.record(run.record.hit, run.record.n) : '';
+  const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 14, b = run.events.at(-1).t + 10, X = (s) => (s - a) / (b - a) * W;
+  g.clearRect(0, 0, W, H);
+  for (const e of run.events) { g.globalAlpha = 0.28; g.fillStyle = COLOR[e.item]; g.fillRect(X(e.t), 0, X(e.t + 9) - X(e.t), H); g.globalAlpha = 1; const h = e.item === run.truth ? 16 : 5; g.fillRect(X(e.t), H - h, X(e.t + 9) - X(e.t), h); }
+  const w = A.slice(S.breath, a, b); if (w.length < 2) return;
+  let lo = Infinity, hi = -Infinity; for (const p of w) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+  g.beginPath(); g.strokeStyle = '#17130f'; g.lineWidth = 1.5; w.forEach((p, i) => { const y = H - 22 - (p.v - lo) / (hi - lo || 1) * (H - 30); if (i && p.t - w[i - 1].t < 0.5) g.lineTo(X(p.t), y); else g.moveTo(X(p.t), y); }); g.stroke();
+}
+async function save() {
+  $('save').disabled = true; const R = run.result, rel = (x) => ({ ...x, t: x.t - run.from });
+  run.savedId = await saveRun(info, 'game', run.from, { spills: run.spills.map((x) => x - run.from), events: run.events.map(rel), dropped: run.dropped, rows: R.rows.map(rel), table: R.table, guess: R.guess, margin: R.margin, truth: run.truth, hit: R.guess === run.truth });
+  $('saved').textContent = t.saved;
+}
+
+(async () => {
+  info = await window.lab.info(); info.demoItem = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+  if (info.demo) { $('sim').hidden = false; $('keyrow').hidden = true; } else { const k = await window.lab.loadKey(); if (k) { $('key').value = k; $('remember').checked = true; } }
+  if (info.lastError) $('remember').checked = true;
+  language();
+  $('lang').onclick = () => { lang = lang === 'en' ? 'ja' : 'en'; store.set('lang', lang); language(); };
+  $('key').oninput = keyInfo; $('key').onkeydown = (e) => { if (e.key === 'Enter') $('start').click(); };
+  $('showkey').onchange = (e) => { $('key').type = e.target.checked ? 'text' : 'password'; };
+  $('start').onclick = async () => {
+    const key = cleanKey($('key').value);
+    if (!info.demo && !key) { $('err').textContent = t.needKey; $('err').hidden = false; $('key').focus(); return; }
+    $('start').disabled = true; info.lastError = ''; FX.wake();
+    if (!info.demo && !$('remember').checked) await window.lab.forgetKey();
+    sdk = openSource({ demo: info.demo, key, handlers: { valid: (c) => { code = c; }, firstData: () => { if (!info.demo && $('remember').checked) window.lab.saveKey(key); } } });
+    steal();
+    try { await sdk.start(); } catch (e) { console.error(e); window.lab.restart(7); }
+  };
+  $('stolen').onclick = milk; $('cancel').onclick = () => { cancelled = true; };
+  $('again').onclick = steal; $('save').onclick = save; $('quit').onclick = () => window.lab.quit();
+  document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 's' && sdk && e.target.tagName !== 'INPUT') { const v = $('live').hidden; $('live').hidden = !v; store.set('live', v); } });
+  requestAnimationFrame(frame);
+})();

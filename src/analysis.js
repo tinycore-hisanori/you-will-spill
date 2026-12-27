@@ -81,6 +81,7 @@ const zs = (vals) => {
   return vals.map((v) => (v == null || !s ? null : (v - m) / s));
 };
 
+const MIN_CONF = 20;
 // events: [{round, item, t}] with t = onset in seconds.
 // Which item stands apart from the other four, in a consistent direction?
 function oddOneOut(pulse, breath, events, items) {
@@ -88,8 +89,10 @@ function oddOneOut(pulse, breath, events, items) {
     const iv = intervals(beats(pulse, e.t - 4, e.t + 9));
     const pre = iv.filter((o) => o.t < e.t).map((o) => o.v);
     const post = iv.filter((o) => o.t >= e.t + 1.5).map((o) => o.v);
-    return { ...e,
-      ibi: pre.length >= 2 && post.length >= 4 ? (mean(post) - mean(pre)) * 1000 : null,
+    const conf = slice(pulse, e.t - 4, e.t + 9).map((p) => p.c).filter((c) => c != null);
+    const readable = !conf.length || mean(conf) >= MIN_CONF;   // a poor pulse is left out, breathing still counts
+    return { ...e, conf: conf.length ? mean(conf) : null,
+      ibi: readable && pre.length >= 2 && post.length >= 4 ? (mean(post) - mean(pre)) * 1000 : null,
       breath: breathTravel(breath, e.t, e.t + 9) };
   });
   const rounds = [...new Set(rows.map((r) => r.round))];
@@ -120,4 +123,4 @@ function firstSmile(series, a, b) {
   for (let i = 2; i < hit.length; i++) if (hit[i].t - hit[i - 2].t <= 0.5) return hit[i].t;
   return null;
 }
-module.exports = { firstSmile, mean, sd, median, slice, beats, intervals, regularity, breathTravel, oddOneOut };
+module.exports = { SMILE_LINE, firstSmile, mean, sd, median, slice, beats, intervals, regularity, breathTravel, oddOneOut };

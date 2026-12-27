@@ -24,7 +24,7 @@ class DemoSource {
     const us = Math.round(now * 1e6);
     m.cardio.pulseRate.push({ value: 72, confidence: 70, timestamp: us });
     m.breathing.rate.push({ value: 15, confidence: 70, timestamp: us });
-    m.face.expression.push({ timestamp: us, scores: [{ type: 5, confidence: this.smile + Math.random() * 5 }, { type: 6, confidence: 90 - this.smile }] });
+    m.face.expression.push({ timestamp: us, scores: [{ type: 5, confidence: this.smile + Math.random() }, { type: 6, confidence: 90 - this.smile }] });
     this.h.metrics?.(m);
   }
 }

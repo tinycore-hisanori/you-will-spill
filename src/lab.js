@@ -1,10 +1,7 @@
 'use strict';
 const A = require('./analysis');
-const { DemoSource } = require('./demo');
-const { MetricType, breathingMetrics } = require('@smartspectra/node-sdk/renderer');
-const { decodeMetrics } = require('@smartspectra/node-sdk/messages');
+const { S, now, cleanKey: clean, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
-const HAPPY = 5;
 const ITEMS = [['🍮', 'プリン'], ['👑', '王冠'], ['🔑', '金の鍵'], ['🐟', '高級マグロ'], ['🎻', 'バイオリン']];
 const DECOY = ['🍎', 'りんご'];
 const HINTS = { 0: '測れています。', 1: '顔が見つかりません。カメラの正面に来てください。', 2: '顔が2つ以上映っています。1人にしてください。',
@@ -13,26 +10,7 @@ const HINTS = { 0: '測れています。', 1: '顔が見つかりません。�
   13: '近すぎます。少し離れてください。', 14: '遠すぎます。少し近づいてください。', 15: '顔が上すぎます。', 16: '顔が下すぎます。', 17: '顔をカメラにまっすぐ向けてください。' };
 const ERRORS = { 2: 'このAPIキーは通りませんでした。Presageのページでキーをもう一度コピーし、貼り直してください。', 4: '利用枠を使い切りました。', 5: 'ネットワークにつながりません。', 7: 'カメラを使えません。ほかのアプリが使っていないか確認してください。', 13: 'このキーでは使えない信号があります。' };
 
-let info, sdk, failed = false, busy = false, cancelled = false, stream = null;
-const S = { pulse: [], pulseConf: [], bpm: [], breath: [], breathConf: [], smile: [], valid: [], lag: [] };
-const now = () => Date.now() / 1000;
-const num = (t) => (t && typeof t.toNumber === 'function' ? t.toNumber() : Number(t || 0)) / 1e6;
-function add(key, t, v, c) {
-  const s = S[key], last = s.length ? s[s.length - 1].t : -Infinity;
-  if (!(t > last) || !Number.isFinite(v)) return;          // drop repeats and out-of-order samples
-  s.push(c === undefined ? { t, v } : { t, v, c });
-}
-function onMetrics(m) {
-  const c = m.cardio || {}, b = m.breathing || {}, f = m.face || {};
-  for (const x of c.arterialPressureTrace || []) add('pulse', num(x.timestamp), x.value, x.confidence);
-  for (const x of c.pulseRate || []) add('bpm', num(x.timestamp), x.value, x.confidence);
-  for (const x of b.upperTrace || []) add('breath', num(x.timestamp), x.value);
-  for (const x of b.rate || []) add('breathConf', num(x.timestamp), x.value, x.confidence);
-  for (const x of f.expression || []) add('smile', num(x.timestamp), (x.scores || []).find((s) => s.type === HAPPY)?.confidence ?? 0);
-  const p = S.pulse[S.pulse.length - 1];
-  if (p && (c.arterialPressureTrace || []).length) S.lag.push({ t: now(), v: now() - p.t });
-}
-
+let info, sdk, busy = false, cancelled = false;
 function draw(id, s, span, lo, hi) {
   const cv = $(id), g = cv.getContext('2d'), W = cv.width, H = cv.height, t1 = now(), t0 = t1 - span;
   g.clearRect(0, 0, W, H);
@@ -56,36 +34,18 @@ function paint() {
   requestAnimationFrame(paint);
 }
 
-// Pasted keys often carry spaces, line breaks or quotes.
-const cleanKey = () => $('key').value.replace(/[\s"'`\u200b\ufeff]/g, '');
+const cleanKey = () => clean($('key').value);
 function keyInfo() { const k = cleanKey(); $('keyinfo').textContent = k ? `${k.length} 文字` : ''; }
 async function start() {
   const key = cleanKey();
   if (!info.demo && !key) { $('keyerr').textContent = 'APIキーを貼ってください。'; $('keyerr').hidden = false; $('key').focus(); return; }
   $('agree').disabled = true; $('keyerr').hidden = true;
   if (!info.demo && !$('remember').checked) await window.lab.forgetKey();
-  let keyOk = false;
-  for (const k in S) S[k].length = 0;
-  if (info.demo) sdk = new DemoSource();
-  else {
-    const { SmartSpectraSDK } = require('@smartspectra/node-sdk/renderer');
-    sdk = new SmartSpectraSDK({ apiKey: key, enableTelemetry: false,
-      requestedMetrics: [...breathingMetrics, MetricType.PULSE_RATE, MetricType.ARTERIAL_PRESSURE_TRACE, MetricType.EXPRESSIONS] });
-    sdk.on('streamAvailable', (s) => { stream = s; $('cam').srcObject = s; });
-  }
-  sdk.on('validationStatus', (code) => {
-    if (failed) return;
-    if (S.valid.at(-1)?.v !== code) S.valid.push({ t: now(), v: code });
-    $('hint').textContent = HINTS[code] || `調整してください（コード ${code}）`; $('hint').className = 'hint' + (code === 0 ? ' ok' : '');
-  });
-  sdk.on('processingStatus', () => {});
-  sdk.on('error', async (code, msg) => {
-    if (failed) return;
-    failed = true; cancelled = true; console.error('SDK error', code, msg);
-    if (code === 2) await window.lab.forgetKey();
-    window.lab.restart(code);
-  });
-  sdk.on('metrics', (buf) => { if (!keyOk) { keyOk = true; if (!info.demo && $('remember').checked) window.lab.saveKey(key); } try { onMetrics(info.demo ? buf : decodeMetrics(buf)); } catch (e) { console.error(e); } });
+  sdk = openSource({ demo: info.demo, key, handlers: {
+    stream: (m) => { $('cam').srcObject = m; },
+    firstData: () => { if (!info.demo && $('remember').checked) window.lab.saveKey(key); },
+    valid: (code) => { $('hint').textContent = HINTS[code] || `調整してください（コード ${code}）`; $('hint').className = 'hint' + (code === 0 ? ' ok' : ''); },
+  } });
   $('consent').hidden = true; $('lab').hidden = false; $('hint').textContent = '準備中…'; $('hint').className = 'hint'; $('result').innerHTML = '';
   try { await sdk.start(); } catch (e) { $('hint').textContent = `始められませんでした：${e.message}`; $('hint').className = 'hint err'; }
 }
@@ -110,14 +70,7 @@ async function run(name, fn) {
   try { await fn(); } catch (e) { $('result').textContent = e.message === 'cancelled' ? '中止しました。' : `エラー：${e.message}`; }
   finally { busy = false; $('stage').hidden = true; $('result').scrollIntoView({ block: 'start' }); if (info.demo) { sdk.hold = false; sdk.smile = 0; sdk.react = null; } }
 }
-const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
-async function save(name, from, summary) {
-  const id = (info.demo ? 'demo-' : '') + stamp() + '-' + name, rows = ['signal,t_seconds,value,confidence'];
-  for (const k of ['pulse', 'bpm', 'breath', 'breathConf', 'smile', 'valid']) for (const p of S[k]) if (p.t >= from - 10) rows.push(`${k === 'breathConf' ? 'breath_rate' : k},${(p.t - from).toFixed(4)},${p.v},${p.c ?? ''}`);
-  await window.lab.save(id + '.csv', rows.join('\n') + '\n');
-  await window.lab.save(id + '.json', JSON.stringify({ app: info.version, demo: info.demo, test: name, startedAt: new Date(from * 1000).toISOString(), ...summary }, null, 1));
-  return id;
-}
+const save = (name, from, summary) => saveRun(info, name, from, summary);
 const f = (v, n = 0) => (v == null || Number.isNaN(v) ? '—' : v.toFixed(n));
 const avg = (a) => { const b = a.filter((x) => x != null); return b.length ? A.mean(b) : null; };
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;

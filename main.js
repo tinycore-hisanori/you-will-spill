@@ -15,6 +15,7 @@ for (let pid = Number(arg('after')), i = 0; pid && i < 100; i++) {
 function hardExit() { session.defaultSession.flushStorageData(); setTimeout(() => process.kill(process.pid, 'SIGKILL'), 200); }
 
 const DEMO = process.argv.includes('--demo');
+const LAB = process.argv.includes('--lab');
 const DATA = path.join(__dirname, 'data');
 const keyFile = () => path.join(app.getPath('userData'), 'presage-key.bin');
 
@@ -31,7 +32,7 @@ function createWindow() {
   if (!DEMO) require('@smartspectra/node-sdk/main').bindSmartSpectraIpc(win);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadFile(path.join(__dirname, LAB ? 'lab.html' : 'index.html'));
 }
 
 ipcMain.handle('lab:info', () => ({ demo: DEMO, version: app.getVersion(), lastError: arg('err') }));
@@ -57,6 +58,7 @@ ipcMain.handle('lab:restart', (_e, code) => {
   spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: process.cwd() }).unref();
   hardExit();
 });
+ipcMain.handle('lab:quit', hardExit);
 ipcMain.handle('lab:openData', () => { fs.mkdirSync(DATA, { recursive: true }); return shell.openPath(DATA); });
 
 app.whenReady().then(() => {
