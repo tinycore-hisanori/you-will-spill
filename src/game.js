@@ -1,13 +1,13 @@
 'use strict';
 const A = require('./analysis');
 const FX = require('./sound');
-const { GAGS, reset } = require('./gags');
+const chaos = require('./chaos');
 const { T } = require('./text');
 const { S, now, cleanKey, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
 const ITEMS = ['pudding', 'crown', 'key', 'tuna', 'violin'];
 const COLOR = { pudding: '#e0a21b', crown: '#b3261e', key: '#6b8e23', tuna: '#2a6fb0', violin: '#8e44ad' };
-const PUFF = 0.9, GAG = 4, REST = 4.6, PRE = 2.5, POST = 4.6;   // seconds; cheeks are full only for PUFF + GAG
+const PUFF = 0.7, GAG = chaos.BEATS.total, REST = 4.6, PRE = 2.5, POST = 4.6;   // seconds; cheeks are full only for PUFF + GAG
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* optional */ } } };
 
 let info, sdk, lang = store.get('lang', 'en'), t = T[lang], code = -1, run = null, cancelled = false;
@@ -83,23 +83,23 @@ const say = (m) => { $('pic').hidden = true; $('msg').hidden = false; $('msg').t
 const caption = (c) => { const s = document.createElement('span'); s.textContent = c; $('cap').replaceChildren(...(c ? [s] : [])); };
 const picture = (n, cap) => { $('pic').src = img(n); $('pic').hidden = false; $('msg').hidden = true; caption(cap); };
 let cues = [];
-function clearJoke() { cues.forEach(clearTimeout); cues = []; reset($('pic'), $('fly')); $('fly').hidden = true; $('pic').style.transformOrigin = ''; }
-function joke(i) {
-  clearJoke();
-  // A laugh ends the joke at once, so no later cue may draw over the spill.
-  GAGS[i]({ pic: $('pic'), fly: $('fly'), img, caption, show: picture, at: (s, f) => cues.push(setTimeout(() => { if (run.armed && !run.spitting && !cancelled) f(); }, s * 1000)) }, t.gags);
+function clearJoke() { cues.forEach(clearTimeout); cues = []; $('scene').hidden = true; $('scene').replaceChildren(); }
+function joke(c) {
+  clearJoke(); $('pic').hidden = true; $('msg').hidden = true;
+  // A laugh freezes the scene, so no later cue may draw over the spill.
+  chaos.play(c, t.chaos, $('scene'), caption, img, (sec, f) => cues.push(setTimeout(() => { if (run.armed && !run.spitting && !cancelled) f(); }, sec * 1000)));
 }
 async function milk() {
   FX.wake(); $('count').textContent = '0'; $('bar').style.width = '0'; $('cap').textContent = ''; setFace('calm'); show('pMilk');
   try {
     run.from = now(); run.armed = false; say(t.ready); caption(t.readyP); await sleep(3);
     // Everyone needs to breathe: one joke with full cheeks, then a rest. The five things appear only in the rests.
-    const gags = shuffle([...GAGS.keys()]), first = shuffle(ITEMS);
+    run.jokes = chaos.deal(5, t.chaos.when.length); const first = shuffle(ITEMS);
     let second; do second = shuffle(ITEMS); while (second[0] === first[4]);
     const queue = [...first.map((item) => ({ round: 0, item })), ...second.map((item) => ({ round: 1, item }))], calm = shuffle([...t.rest.keys(), ...t.rest.keys()]);
     for (let k = 0; k < 5; k++) {
       say(t.puff); caption(''); FX.refill(); setFace('full'); await sleep(PUFF);
-      run.since = now(); run.armed = true; joke(gags[k]);
+      run.since = now(); run.armed = true; joke(run.jokes[k]);
       if (info.demo && k === 1) { setTimeout(() => { sdk.smile = 60; }, 1000); setTimeout(() => { sdk.smile = 0; }, 2000); }
       await sleep(GAG); clearJoke();
       if (!run.spitting) { say(t.gulp); caption(''); setFace('calm'); FX.gulp(); await sleep(0.8); }   // a late laugh still counts here

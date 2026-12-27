@@ -58,3 +58,11 @@ test('with no reaction, no item is favoured', () => {
   const c = {}; for (let i = 0; i < 60; i++) { const g = run('c', 0); c[g] = (c[g] || 0) + 1; }
   assert.ok(Math.max(...Object.values(c)) <= 24, JSON.stringify(c));
 });
+test('every chaos part has words in both languages, and a deal never repeats one', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/chaos.js'), 'utf8').replace("require('./sound')", '{}');
+  const m = { exports: {} }; new Function('module', src)(m); const C = m.exports, { T } = require('../src/text');
+  for (const l of ['en', 'ja']) for (const [k, ids] of [['where', C.WHERE], ['who', C.WHO], ['what', Object.keys(C.WHAT)]]) assert.deepEqual(Object.keys(T[l].chaos[k]).sort(), [...ids].sort());
+  assert.equal(T.en.chaos.when.length, T.ja.chaos.when.length);
+  for (let i = 0; i < 50; i++) { const d = C.deal(5, 10); for (const k of ['when', 'where', 'who', 'what']) assert.equal(new Set(d.map((x) => x[k])).size, 5); }
+  console.log(C.size() * T.en.chaos.when.length, 'combinations');
+});

@@ -2,7 +2,7 @@
 
 **A milk-holding game with an ulterior motive.** Built for the Presage SmartSpectra SDK Challenge: Round Two.
 
-Puff out your cheeks as if they were full of milk, five seconds at a time. Absurd things happen. Laugh, and you spill.
+Puff out your cheeks as if they were full of milk, six seconds at a time. Absurd things happen. Laugh, and you spill.
 Then the lights go out, and a detective explains why you are really here.
 
 > Imaginary milk only. Real milk and laughing is a choking hazard.
@@ -26,6 +26,10 @@ Paste the key on the first screen. It is never written to the project. If you ti
 | `npm test` | Tests for the signal analysis |
 
 For a readable signal: light on your face from the front, chest in view, lean back, keep your head still. Press **S** to show the live signals.
+
+## The jokes
+
+Every joke is a random sentence: when, where, who, did what (`src/chaos.js`). The words arrive one at a time and the punchline is acted out by assembling a background, a character, a prop and a movement on the spot. That gives 7,920 combinations, each with its own picture, with no waiting and no network. No part repeats within a game.
 
 ## How it uses SmartSpectra
 
