@@ -27,14 +27,16 @@ function onMetrics(m) {
 const cleanKey = (raw) => raw.replace(/[\s"'`\u200b\ufeff]/g, '');
 
 // handlers: { stream, valid(code), firstData() }. Fatal errors restart the app (see main.js).
-function openSource({ demo, key, handlers = {} }) {
+// breathing: also ask for the chest traces. That makes the SDK insist on seeing the chest, and on a real
+// recording the pulse was lost each time a puff of the cheeks moved the chest out of view. The game goes without.
+function openSource({ demo, key, breathing = false, handlers = {} }) {
   for (const k in S) S[k].length = 0;
   let failed = false, seen = false, sdk;
   if (demo) sdk = new DemoSource();
   else {
     const { SmartSpectraSDK } = require('@smartspectra/node-sdk/renderer');
     sdk = new SmartSpectraSDK({ apiKey: key, enableTelemetry: false,
-      requestedMetrics: [...breathingMetrics, MetricType.PULSE_RATE, MetricType.ARTERIAL_PRESSURE_TRACE, MetricType.EXPRESSIONS] });
+      requestedMetrics: [...(breathing ? breathingMetrics : []), MetricType.PULSE_RATE, MetricType.ARTERIAL_PRESSURE_TRACE, MetricType.EXPRESSIONS] });
     sdk.on('streamAvailable', (s) => handlers.stream?.(s));
   }
   sdk.on('validationStatus', (code) => {

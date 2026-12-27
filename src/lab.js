@@ -1,5 +1,6 @@
 'use strict';
 const A = require('./analysis');
+const { heldBreaths } = require('./breathhold');
 const { S, now, cleanKey: clean, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
 const ITEMS = [['🍮', 'プリン'], ['👑', '王冠'], ['🔑', '金の鍵'], ['🐟', '高級マグロ'], ['🎻', 'バイオリン']];
@@ -41,7 +42,7 @@ async function start() {
   if (!info.demo && !key) { $('keyerr').textContent = 'APIキーを貼ってください。'; $('keyerr').hidden = false; $('key').focus(); return; }
   $('agree').disabled = true; $('keyerr').hidden = true;
   if (!info.demo && !$('remember').checked) await window.lab.forgetKey();
-  sdk = openSource({ demo: info.demo, key, handlers: {
+  sdk = openSource({ demo: info.demo, key, breathing: true, handlers: {
     stream: (m) => { $('cam').srcObject = m; },
     firstData: () => { if (!info.demo && $('remember').checked) window.lab.saveKey(key); },
     valid: (code) => { $('hint').textContent = HINTS[code] || `調整してください（コード ${code}）`; $('hint').className = 'hint' + (code === 0 ? ' ok' : ''); },
@@ -92,7 +93,8 @@ async function testHold() {
   await save('hold', from, { free: free.map((w, i) => ({ from: w[0] - from, to: w[1] - from, ...F[i] })), hold: hold.map((w, i) => ({ from: w[0] - from, to: w[1] - from, ...H[i] })) });
   const col = (k, X) => X.map((x) => x[k]), r0 = avg(col('reg', F)), r1 = avg(col('reg', H));
   $('result').innerHTML = `<p class="verdict">${r0 == null || r1 == null ? '波形が途切れて比べられませんでした' : r1 > r0 + 0.05 ? '息を止めた方が、脈の波形がきれいでした' : r1 < r0 - 0.05 ? '息を止めた方が、脈の波形が乱れました' : 'はっきりした差はありませんでした'}</p>`
-    + table(['', 'ふつうの息', '息止め'], [['脈の規則正しさ（1が最高）', f(r0, 2), f(r1, 2)], ['SDKの信頼度', f(avg(col('conf', F))), f(avg(col('conf', H)))], ['胸の動きの量', f(avg(col('travel', F)), 2), f(avg(col('travel', H)), 2)]]);
+    + table(['', 'ふつうの息', '息止め'], [['脈の規則正しさ（1が最高）', f(r0, 2), f(r1, 2)], ['SDKの信頼度', f(avg(col('conf', F))), f(avg(col('conf', H)))], ['胸の動きの量', f(avg(col('travel', F)), 2), f(avg(col('travel', H)), 2)],
+      ['「息を止めた」と判定（基線除去→整流→エンベロープ→ピーク）', ...[free, hold].map((w) => { const r = heldBreaths(S.breath, w, [from - 7, from + 4.5]); return r ? `${r.held} / ${r.of}` : '—'; })]]);
 }
 async function testFace() {
   const from = now(), W = {};
