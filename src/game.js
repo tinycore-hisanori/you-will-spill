@@ -2,6 +2,8 @@
 const A = require('./analysis');
 const FX = require('./sound');
 const chaos = require('./chaos');
+const { heldBreaths } = require('./breathhold');
+const { pulsePicture } = require('./filters');
 const { T } = require('./text');
 const { S, now, cleanKey, openSource, saveRun } = require('./signals');
 const $ = (id) => document.getElementById(id);
@@ -120,6 +122,7 @@ function judge() {
   const inHold = (x) => run.holds.some(([a, b]) => x > a + 1 && x < b), inRest = (x) => run.holds.some(([, b]) => x > b + 0.5 && x < b + REST);
   const avg = (f) => { const v = S.pulse.filter((p) => p.c != null && f(p.t)).map((p) => p.c); return v.length > 30 ? A.mean(v) : null; };
   run.milk = { held: avg(inHold), rest: avg(inRest) };
+  run.breath = heldBreaths(S.breath, run.holds.filter((h) => !run.spills.some((x) => x > h[0] && x < h[1] + 1)), [Math.max(run.opened, S.breath[0]?.t ?? Infinity), run.from + 3]);
 }
 
 // ---- the interrogation ----
@@ -152,10 +155,27 @@ async function room() {
   if (guess) { rec.n++; if (guess === run.truth) rec.hit++; store.set(k, rec); }
   run.record = rec; run.savedId = null; $('saved').textContent = ''; $('save').disabled = false; show('pFile'); evidence();
 }
+// The heartbeat itself, for the accused thing: as the camera gave it, and after the slow wander is filtered out.
+function heartPicture() {
+  const item = run.result.guess || run.truth, cv = $('heart'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const best = run.events.filter((e) => e.item === item).map((e) => { const a = e.t - PRE, b = e.t + POST, p = pulsePicture(S.pulse, a, b), c = A.slice(S.pulse, a, b).map((x) => x.c ?? 0); return p && { e, a, b, p, conf: c.length ? A.mean(c) : 0 }; }).filter(Boolean).sort((x, y) => y.conf - x.conf)[0];
+  $('heartbox').hidden = !best; if (!best) return;
+  $('hearttitle').textContent = t.heart(t.items[item]);
+  const { a, b, p, e } = best, X = (s) => 10 + (s - a) / (b - a) * (W - 20);
+  g.clearRect(0, 0, W, H); g.fillStyle = COLOR[item]; g.globalAlpha = 0.22; g.fillRect(X(e.t), 0, X(b) - X(e.t), H); g.globalAlpha = 1;
+  const strip = (v, top, h, color, width) => { const lo = Math.min(...v), hi = Math.max(...v), Y = (x) => top + h - (x - lo) / (hi - lo || 1) * h; g.beginPath(); g.strokeStyle = color; g.lineWidth = width; v.forEach((x, i) => (i ? g.lineTo(X(p.t[i]), Y(x)) : g.moveTo(X(p.t[i]), Y(x)))); g.stroke(); return Y; };
+  g.font = '700 17px "Trebuchet MS","Yu Gothic UI",sans-serif';
+  strip(p.raw, 28, 56, '#8a8172', 2); const Y = strip(p.clean, 128, 82, '#c8321f', 3.5);
+  for (const s of A.beats(S.pulse, a, b)) { const i = Math.round((s - p.t[0]) * 60); if (p.clean[i] === undefined) continue; g.beginPath(); g.fillStyle = '#17130f'; g.arc(X(s), Y(p.clean[i]), 5, 0, 7); g.fill(); }
+  const word = (s, x, y) => { g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(s, x, y); g.fillStyle = '#17130f'; g.fillText(s, x, y); };
+  word(t.raw, 12, 20); word(t.filtered, 12, 112); word('▼ ' + t.items[item], X(e.t) - 6, 20);
+}
 function evidence() {
+  heartPicture();
   const R = run.result, top = Math.max(0.01, ...R.table.map((x) => x.score || 0)), z = (v, n) => (v == null ? t.noread : `${v > 0 ? '+' : ''}${v.toFixed(1)} (${t.rounds(n)})`);
   $('rows').innerHTML = [...R.table].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((x) => `<div class="r ${x.item === R.guess ? 'hit' : ''}"><img src="${img(x.item)}" alt=""><div><b>${t.items[x.item]}</b><br>${x.item === R.guess ? `<em>${t.said}</em>` : ''}${x.item === run.truth ? `<em class="t">${t.took}</em>` : ''}</div><div class="b"><i style="width:${(x.score || 0) / top * 100}%"></i></div><small>${t.beat} ${z(x.ibi, x.ibiN)}<br>${t.br} ${z(x.breath, x.breathN)}</small></div>`).join('');
   const m = run.milk; $('milkproof').textContent = m.held == null || m.rest == null ? '' : t.proof(m.held.toFixed(0), m.rest.toFixed(0), m.held > m.rest + 3);
+  const h = run.breath; $('cheat').textContent = h ? t.cheat(h.held, h.of) : '';
   $('boring').textContent = t.boring(run.events.length - run.dropped, run.events.length);
   $('record').textContent = run.record.n ? t.record(run.record.hit, run.record.n) : '';
   const cv = $('trace'), g = cv.getContext('2d'), W = cv.width, H = cv.height, a = run.events[0].t - 4, b = run.events.at(-1).t + 5, X = (s) => (s - a) / (b - a) * W;
@@ -168,12 +188,12 @@ function evidence() {
 }
 async function save() {
   $('save').disabled = true; const R = run.result, rel = (x) => ({ ...x, t: x.t - run.from });
-  run.savedId = await saveRun(info, 'game', run.from, { spills: run.spills.map((x) => x - run.from), events: run.events.map(rel), dropped: run.dropped, milk: run.milk, holds: run.holds.map((h) => h.map((x) => x - run.from)), rows: R.rows.map(rel), table: R.table, guess: R.guess, margin: R.margin, truth: run.truth, hit: R.guess === run.truth });
+  run.savedId = await saveRun(info, 'game', run.from, { spills: run.spills.map((x) => x - run.from), events: run.events.map(rel), dropped: run.dropped, milk: run.milk, breath: run.breath, holds: run.holds.map((h) => h.map((x) => x - run.from)), rows: R.rows.map(rel), table: R.table, guess: R.guess, margin: R.margin, truth: run.truth, hit: R.guess === run.truth });
   $('saved').textContent = t.saved;
 }
 
 (async () => {
-  info = await window.lab.info(); info.demoItem = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+  info = await window.lab.info(); $('ver').textContent = 'v' + info.version; info.demoItem = ITEMS[Math.floor(Math.random() * ITEMS.length)];
   if (info.demo) { $('sim').hidden = false; $('keyrow').hidden = true; } else { const k = await window.lab.loadKey(); if (k) { $('key').value = k; $('remember').checked = true; } }
   if (info.lastError) $('remember').checked = true;
   language();

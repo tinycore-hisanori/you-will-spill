@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src blob:;">
 <title>You Will Spill</title><link rel="stylesheet" href="game.css"></head><body>
-<div id="top"><span id="sim" hidden></span><button id="lang" class="small">日本語</button></div>
+<div id="top"><span id="ver"></span><span id="sim" hidden></span><button id="lang" class="small">日本語</button></div>
 
 <main id="pTitle" class="page">
   <div class="hero"><img src="assets/ojisan-full.webp" alt=""><div><h1 data-t="title"></h1><p class="tag" data-t="tag"></p><p data-t="how"></p><p class="warn" data-t="pretend"></p></div></div>
@@ -24,7 +24,7 @@
 
 <main id="pRoom" hidden><img id="room" src="assets/room.webp" alt=""><div id="talk"><p id="line" aria-live="polite"></p><div id="choice"></div><small id="next" data-t="next"></small></div></main>
 
-<main id="pFile" class="page" hidden><h2 class="huge" data-t="fileH"></h2><div id="stampbox"></div><p id="milkproof"></p><p id="boring"></p><p data-t="fileP"></p><div id="rows"></div>
+<main id="pFile" class="page" hidden><h2 class="huge" data-t="fileH"></h2><div id="stampbox"></div><p id="milkproof"></p><p id="cheat"></p><p id="boring"></p><div id="heartbox"><h3 id="hearttitle"></h3><canvas id="heart" width="1100" height="222"></canvas></div><p data-t="fileP"></p><div id="rows"></div>
   <canvas id="trace" width="1100" height="170"></canvas><p class="note" data-t="trace"></p><p id="record"></p>
   <div class="btns"><button id="again" class="big" data-t="again"></button><button id="save" data-t="save"></button><button id="quit" data-t="quit"></button><span id="saved" aria-live="polite"></span></div></main>
 

@@ -33,13 +33,17 @@ For a readable signal: light on your face from the front, chest in view, lean ba
 | Signal | Used for |
 |---|---|
 | Pulse waveform with its confidence | The detective's main clue: the time between heartbeats while the breath is held |
-| Breathing trace | A small vote: did the chest move although the breath was held? |
+| Breathing trace | Checking that you really held your breath, and a small vote in the accusation |
 | Facial expression (happy) | Deciding that you laughed, even with puffed cheeks |
 | Validation status | "One suspect at a time, please" |
 
 You secretly "steal" one of five things. Ten times you fill your cheeks for about seven seconds, and in the middle of each quiet window one of the five things turns up in a joke. For each window the game compares the spacing of your heartbeats before and after the thing appeared, then compares the five things with each other. The one that stands apart is the accusation, whether the heart sped up or slowed down. This borrows from the concealed information test, played for laughs.
 
 At the end the game shows whether the milk worked on you: pulse confidence with your cheeks full against the rests. In the first test on the author it went from 26 to 46 on average over three held breaths (`npm run lab`).
+
+**Did you really hold it?** `src/breathhold.js` follows a recipe the author used as a graduate student: take out the wander of the baseline, full-wave rectify, take the envelope, and look at its peak. In the lab an IIR filter removed the very low frequencies of the baseline and the breath was held for about 30 seconds. Seven seconds is too short for that filter to settle, so here the average of each stretch is its baseline. The peak is compared with your ordinary breathing before the first joke. On the one real recording made so far it told three held breaths from three normal stretches; adding the envelope widened the closest gap from 1.2 to 1.8 times. In this game it catches people who sneak some air. It is not a health check.
+
+**Your heart, before and after.** The evidence page draws the pulse waveform from the moment the accused thing appeared, twice: as SmartSpectra delivered it, and after an IIR high-pass filter at 0.7 Hz has taken out the slow wander (`src/filters.js`, run forwards and backwards so the beats do not shift).
 
 **The paradox:** a laugh shakes the signal, so windows with a laugh in them are thrown out. The best evidence comes from the worst jokes. Whoever obeys the rules and keeps a straight face gets caught; whoever laughs at everything commits the perfect crime. Gaps in the signal are never filled in. If there is not enough to go on, the detective says so. Expect him to be wrong often: a few heartbeats per picture is very little evidence, and the game is built so that a wrong accusation is a good ending too.
 

@@ -66,3 +66,21 @@ test('every chaos part has words in both languages, and a deal never repeats one
   for (let i = 0; i < 50; i++) { const d = C.deal([...items, ...items], 10); for (const k of ['when', 'who', 'what']) assert.equal(new Set(d.map((x) => x[k])).size, 10); }
   console.log(C.size() * T.en.chaos.when.length * items.length, 'combinations');
 });
+
+test('the envelope tells a held breath from slow and normal breathing', () => {
+  const B = require('../src/breathhold');
+  for (const f of [0.055, 0.12, 0.25]) {
+    const s = []; let ph = 0;
+    for (let t = 0; t < 80; t += 1 / 30) { const held = t > 40 && t < 46; if (!held) ph += 2 * Math.PI * f / 30; s.push({ t, v: Math.sin(ph) + 0.1 * rnd() }); }
+    const r = B.heldBreaths(s, [[40, 46], [60, 66]], [2, 38]);
+    assert.equal(r.held, 1, `${f} ${JSON.stringify(r)}`);
+  }
+  assert.equal(B.heldBreaths([], [[1, 5]], [0, 9]), null);
+});
+
+test('the pulse picture loses the slow wander, keeps the beat and does not shift it', () => {
+  const { pulsePicture } = require('../src/filters'), s = [];
+  for (let t = 0; t < 12; t += 1 / 30) s.push({ t, v: Math.cos(2 * Math.PI * 1.2 * t) + 3 * Math.sin(2 * Math.PI * 0.15 * t) });
+  const p = pulsePicture(s, 2, 9); let e = 0; p.t.forEach((t, i) => { if (t > 3 && t < 8) e = Math.max(e, Math.abs(p.clean[i] - Math.cos(2 * Math.PI * 1.2 * t))); });
+  assert.ok(e < 0.3, String(e)); assert.equal(pulsePicture(s.filter((p) => p.t < 4 || p.t > 6), 2, 9), null);
+});
